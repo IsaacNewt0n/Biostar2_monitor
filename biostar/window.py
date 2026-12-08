@@ -1,0 +1,290 @@
+from datetime import datetime, timezone
+
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QThreadPool, QTimer, Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
+    QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QProgressBar,
+    QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
+)
+
+from .api import BioStarClient
+from .demo import DemoClient
+from .jobs import Job
+
+
+DEVICE_STATUS = {"0": "Atvienota", "1": "Tiešsaistē", "2": "Sinhronizācijas kļūda"}
+
+
+def display_ref(value, *keys):
+    if isinstance(value, list):
+        return ", ".join(display_ref(item, *keys) for item in value) or "—"
+    if isinstance(value, dict):
+        return next((str(value[key]) for key in keys if value.get(key)), "—")
+    return "—" if value is None or value == "" else str(value)
+
+
+def local_time(value):
+    if not value:
+        return "—"
+    try:
+        timestamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        return timestamp.astimezone().strftime("%d.%m.%Y %H:%M:%S")
+    except ValueError:
+        return str(value)
+
+
+def event_card_id(event):
+    value = event.get("card_id")
+    if isinstance(value, dict):
+        value = value.get("card_id")
+    if type(value) not in (str, int):
+        return "—"
+    card_id = str(value).strip()
+    return card_id or "—"
+
+
+class MonitorWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.client = None
+        self.job = None
+        self.ca_file = None
+        self.pool = QThreadPool(self)
+        self.pool.setMaxThreadCount(1)
+        self.setWindowTitle("BioStar 2 Monitor")
+        self.setMinimumSize(720, 600)
+        self.resize(1040, 710)
+
+        root = QWidget()
+        self.setCentralWidget(root)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(26, 22, 26, 20)
+        layout.setSpacing(14)
+        layout.addWidget(self.label("SUPREMA  /  BIOSTAR 2", "brand"))
+        layout.addWidget(self.label("Piekļuves kontroles pārskats", "title"))
+        layout.addWidget(self.connection_panel())
+
+        cards = QHBoxLayout()
+        self.device_count = self.card(cards, "Reģistrētās ierīces")
+        self.online_count = self.card(cards, "Ierīces tiešsaistē")
+        self.event_count = self.card(cards, "Ielādētie notikumi · pēdējās 24 h")
+        layout.addLayout(cards)
+
+        tools = QHBoxLayout()
+        self.status = self.label("Ievadi servera adresi vai atver demonstrāciju.", "muted")
+        self.status.setWordWrap(True)
+        tools.addWidget(self.status, 1)
+        self.refresh = QPushButton("Atjaunot")
+        self.refresh.clicked.connect(self.reload)
+        self.disconnect = QPushButton("Atvienot")
+        self.disconnect.clicked.connect(self.reset)
+        tools.addWidget(self.refresh)
+        tools.addWidget(self.disconnect)
+        layout.addLayout(tools)
+
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.setTextVisible(False)
+        layout.addWidget(self.progress)
+
+        self.tabs = QTabWidget()
+        self.events = self.table(["Laiks (lokālais)", "Lietotājs", "Kartes ID", "Ierīce", "Durvis", "Kods"])
+        self.events.horizontalHeaderItem(2).setToolTip(
+            "Kartes ID no konkrētā BioStar notikuma. — nozīmē, ka kartes ID nav pieejams."
+        )
+        self.devices = self.table(["Ierīce", "ID", "Statuss"])
+        self.tabs.addTab(self.events, "Notikumu žurnāls")
+        self.tabs.addTab(self.devices, "Ierīces")
+        layout.addWidget(self.tabs, 1)
+        self.effect = QGraphicsOpacityEffect(self.tabs)
+        self.effect.setOpacity(1)
+        self.tabs.setGraphicsEffect(self.effect)
+        self.fade = QPropertyAnimation(self.effect, b"opacity", self)
+        self.fade.setDuration(240)
+        self.fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(30_000)
+        self.timer.timeout.connect(self.reload)
+        self.set_busy(False)
+
+    @staticmethod
+    def label(text, style):
+        label = QLabel(text)
+        label.setObjectName(style)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        return label
+
+    def connection_panel(self):
+        panel = QFrame(objectName="connection")
+        grid = QGridLayout(panel)
+        grid.setContentsMargins(14, 12, 14, 12)
+        self.address = QLineEdit()
+        self.address.setPlaceholderText("https://biostar.example")
+        self.username = QLineEdit()
+        self.username.setPlaceholderText("Lietotājvārds")
+        self.password = QLineEdit()
+        self.password.setPlaceholderText("Parole")
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password.returnPressed.connect(self.connect_server)
+        self.connect_button = QPushButton("Pieslēgties", objectName="primary")
+        self.connect_button.clicked.connect(self.connect_server)
+        self.cert_button = QPushButton("PEM sertifikāts…")
+        self.cert_button.clicked.connect(self.select_certificate)
+        self.demo = QPushButton("Demonstrācija")
+        self.demo.clicked.connect(self.start_demo)
+
+        grid.addWidget(self.label("BioStar serveris", "muted"), 0, 0, 1, 2)
+        grid.addWidget(self.address, 1, 0, 1, 2)
+        grid.addWidget(self.username, 1, 2)
+        grid.addWidget(self.password, 1, 3)
+        grid.addWidget(self.connect_button, 1, 4)
+        grid.addWidget(self.cert_button, 2, 0)
+        grid.addWidget(self.demo, 2, 4)
+        grid.setColumnStretch(1, 2)
+        grid.setColumnStretch(2, 1)
+        grid.setColumnStretch(3, 1)
+        return panel
+
+    def card(self, layout, title):
+        card = QFrame(objectName="card")
+        box = QVBoxLayout(card)
+        box.setContentsMargins(15, 11, 15, 11)
+        box.addWidget(self.label(title, "muted"))
+        metric = self.label("—", "metric")
+        box.addWidget(metric)
+        layout.addWidget(card, 1)
+        return metric
+
+    @staticmethod
+    def table(headers):
+        table = QTableWidget(0, len(headers))
+        table.setHorizontalHeaderLabels(headers)
+        table.setAlternatingRowColors(True)
+        table.setShowGrid(False)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        table.verticalHeader().hide()
+        table.verticalHeader().setDefaultSectionSize(34)
+        return table
+
+    @staticmethod
+    def populate(table, rows):
+        table.setRowCount(len(rows))
+        for index, row in enumerate(rows):
+            for column, value in enumerate(row):
+                table.setItem(index, column, QTableWidgetItem(value))
+
+    def select_certificate(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Izvēlies uzticamu PEM sertifikātu",
+                                              "", "Sertifikāti (*.pem *.crt *.cer)")
+        if path:
+            self.ca_file = path
+            self.cert_button.setText("PEM izvēlēts")
+            self.cert_button.setToolTip(path)
+        elif self.ca_file:
+            self.ca_file = None
+            self.cert_button.setText("PEM sertifikāts…")
+            self.cert_button.setToolTip("")
+
+    def connect_server(self):
+        if self.job or self.client:
+            return
+        address = self.address.text()
+        username = self.username.text().strip()
+        password = self.password.text()
+        if not (address.strip() and username and password):
+            self.status.setText("Ievadi servera adresi, lietotājvārdu un paroli.")
+            return
+        self.password.clear()
+        ca_file = self.ca_file
+
+        def connect():
+            client = BioStarClient(address, ca_file)
+            client.login(username, password)
+            return client, client.snapshot()
+
+        self.start_job(connect, "Pieslēdzas BioStar serverim…")
+
+    def start_demo(self):
+        if self.job or self.client:
+            return
+        client = DemoClient()
+        self.start_job(lambda: (client, client.snapshot()), "Ielādē demonstrāciju…")
+
+    def reload(self):
+        if self.client and not self.job:
+            client = self.client
+            self.start_job(lambda: (client, client.snapshot()), "Atjauno datus…")
+
+    def start_job(self, action, message):
+        self.status.setText(message)
+        self.job = Job(action)
+        self.job.signals.done.connect(self.on_snapshot)
+        self.job.signals.failed.connect(self.on_error)
+        self.set_busy(True)
+        self.pool.start(self.job)
+
+    def set_busy(self, busy):
+        for widget in (self.address, self.username, self.password, self.cert_button,
+                       self.connect_button, self.demo):
+            widget.setEnabled(not busy and self.client is None)
+        self.refresh.setEnabled(not busy and self.client is not None)
+        self.disconnect.setEnabled(not busy and self.client is not None)
+        self.progress.setVisible(busy)
+
+    def reset(self):
+        self.client = None
+        self.timer.stop()
+        self.events.setRowCount(0)
+        self.devices.setRowCount(0)
+        for metric in (self.device_count, self.online_count, self.event_count):
+            metric.setText("—")
+        self.status.setText("Atvienots.")
+        self.set_busy(False)
+
+    def on_error(self, message, expired):
+        self.job = None
+        if expired:
+            self.reset()
+        elif self.client:
+            message += " Tablās redzami iepriekš ielādētie dati."
+        self.status.setText(message)
+        self.set_busy(False)
+
+    def on_snapshot(self, result):
+        self.job = None
+        self.client, (devices, events) = result
+        self.populate(self.devices, [
+            (display_ref(row.get("name")), display_ref(row.get("id")),
+             DEVICE_STATUS.get(str(row.get("status")), display_ref(row.get("status"))))
+            for row in devices
+        ])
+        self.populate(self.events, [
+            (local_time(row.get("datetime")), display_ref(row.get("user_id"), "name", "user_id", "id"),
+             event_card_id(row),
+             display_ref(row.get("device_id"), "name", "id"), display_ref(row.get("door_id"), "name", "id"),
+             display_ref(row.get("event_type_id"), "code", "id"))
+            for row in events
+        ])
+        self.device_count.setText(str(len(devices)))
+        self.online_count.setText(str(sum(str(row.get("status")) == "1" for row in devices)))
+        self.event_count.setText(str(len(events)))
+        mode = "Demonstrācija" if isinstance(self.client, DemoClient) else "Savienots"
+        self.status.setText(f"{mode} · atjaunots {datetime.now():%H:%M:%S}")
+        self.timer.start()
+        self.set_busy(False)
+        self.fade.stop()
+        self.fade.setStartValue(0.55)
+        self.fade.setEndValue(1.0)
+        self.fade.start()
+
+    def closeEvent(self, event):
+        if self.job:
+            self.status.setText("Pagaidi, līdz beidzas servera pieprasījums.")
+            event.ignore()
+            return
+        super().closeEvent(event)
