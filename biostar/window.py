@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QThreadPool, QTimer, Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
+    QAbstractItemView, QCheckBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
     QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -48,15 +48,11 @@ def event_card_id(event):
 class MonitorWindow(QMainWindow):
     def __init__(self, *, test_mode=False):
         super().__init__()
-        self.test_mode = test_mode
         self.client = None
         self.job = None
         self.ca_file = None
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
-        self.setWindowTitle("BioStar 2 Monitor")
-        if self.test_mode:
-            self.setWindowTitle("BioStar 2 Monitor · Tests bez sertifikāta pārbaudes")
         self.setMinimumSize(720, 600)
         self.resize(1040, 710)
 
@@ -111,7 +107,9 @@ class MonitorWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.setInterval(30_000)
         self.timer.timeout.connect(self.reload)
-        self.set_busy(False)
+        self.test_mode.setChecked(test_mode)
+        self.test_mode.toggled.connect(self.update_test_mode)
+        self.update_test_mode(test_mode)
 
     @staticmethod
     def label(text, style):
@@ -136,6 +134,8 @@ class MonitorWindow(QMainWindow):
         self.connect_button.clicked.connect(self.connect_server)
         self.cert_button = QPushButton("PEM sertifikāts…")
         self.cert_button.clicked.connect(self.select_certificate)
+        self.test_mode = QCheckBox("Tests bez sertifikāta pārbaudes")
+        self.test_mode.setToolTip("Izmanto tikai ar testa serveri un testa kontu.")
         self.demo = QPushButton("Demonstrācija")
         self.demo.clicked.connect(self.start_demo)
 
@@ -145,6 +145,7 @@ class MonitorWindow(QMainWindow):
         grid.addWidget(self.password, 1, 3)
         grid.addWidget(self.connect_button, 1, 4)
         grid.addWidget(self.cert_button, 2, 0)
+        grid.addWidget(self.test_mode, 2, 1, 1, 3)
         grid.addWidget(self.demo, 2, 4)
         grid.setColumnStretch(1, 2)
         grid.setColumnStretch(2, 1)
@@ -204,9 +205,10 @@ class MonitorWindow(QMainWindow):
             return
         self.password.clear()
         ca_file = self.ca_file
+        verify = not self.test_mode.isChecked()
 
         def connect():
-            client = BioStarClient(address, ca_file, verify=not self.test_mode)
+            client = BioStarClient(address, ca_file, verify=verify)
             client.login(username, password)
             return client, client.snapshot()
 
@@ -231,11 +233,19 @@ class MonitorWindow(QMainWindow):
         self.set_busy(True)
         self.pool.start(self.job)
 
+    def update_test_mode(self, enabled):
+        title = "BioStar 2 Monitor"
+        if enabled:
+            title += " · Tests bez sertifikāta pārbaudes"
+        self.setWindowTitle(title)
+        self.set_busy(self.job is not None)
+
     def set_busy(self, busy):
+        can_connect = not busy and self.client is None
         for widget in (self.address, self.username, self.password,
-                       self.connect_button, self.demo):
-            widget.setEnabled(not busy and self.client is None)
-        self.cert_button.setEnabled(not self.test_mode and not busy and self.client is None)
+                       self.connect_button, self.demo, self.test_mode):
+            widget.setEnabled(can_connect)
+        self.cert_button.setEnabled(can_connect and not self.test_mode.isChecked())
         self.refresh.setEnabled(not busy and self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
         self.progress.setVisible(busy)

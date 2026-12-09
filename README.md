@@ -21,13 +21,9 @@ Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē l
 
 ## Savienojuma tests bez sertifikāta pārbaudes
 
-Ja testa serverim nav uzticama sertifikāta, palaid lietotni ar šo opciju:
+Atver lietotni kā parasti. Pieslēgšanās panelī atzīmē **Tests bez sertifikāta pārbaudes**, ievadi testa servera HTTPS adresi un spied **Pieslēgties**.
 
-```powershell
-.\.venv\Scripts\python.exe main.py --test-no-verify
-```
-
-Testa režīms joprojām izmanto HTTPS, bet izlaiž sertifikāta un servera nosaukuma pārbaudi. Izmanto to tikai ar testa serveri un testa kontu. Loga virsrakstā redzams, ka pārbaude ir izslēgta. Lai to atkal ieslēgtu, aizver lietotni un palaid bez šīs opcijas.
+Šajā režīmā HTTPS savienojums izlaiž sertifikāta un servera nosaukuma pārbaudi. Izmanto to tikai ar testa serveri un testa kontu. Kamēr režīms ir ieslēgts, tas redzams loga virsrakstā. Lai atjaunotu sertifikāta pārbaudi, atvienojies un noņem atzīmi.
 
 ## Kartes ID notikumu žurnālā
 
