@@ -20,7 +20,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 class BioStarClient:
-    def __init__(self, address, ca_file=None):
+    def __init__(self, address, ca_file=None, *, verify=True):
         try:
             url = urlsplit(address.strip())
             port = url.port
@@ -37,7 +37,10 @@ class BioStarClient:
         self.address = f"https://{url.netloc}"
         try:
             context = ssl.create_default_context()
-            if ca_file:
+            if not verify:
+                context.check_hostname = False
+                context.verify_mode = ssl.CERT_NONE
+            elif ca_file:
                 context.load_verify_locations(cafile=ca_file)
         except (OSError, ValueError) as exc:
             raise BioStarError("Neizdevās ielādēt PEM sertifikātu.") from exc

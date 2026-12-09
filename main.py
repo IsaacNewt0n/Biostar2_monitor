@@ -7,10 +7,12 @@ from biostar.window import MonitorWindow
 
 
 def main():
-    app = QApplication(sys.argv)
+    test_mode = "--test-no-verify" in sys.argv[1:]
+    qt_args = [sys.argv[0], *(arg for arg in sys.argv[1:] if arg != "--test-no-verify")]
+    app = QApplication(qt_args)
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
-    window = MonitorWindow()
+    window = MonitorWindow(test_mode=test_mode)
     window.show()
     return app.exec()
 

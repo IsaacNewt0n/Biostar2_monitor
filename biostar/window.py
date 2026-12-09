@@ -46,14 +46,17 @@ def event_card_id(event):
 
 
 class MonitorWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, *, test_mode=False):
         super().__init__()
+        self.test_mode = test_mode
         self.client = None
         self.job = None
         self.ca_file = None
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         self.setWindowTitle("BioStar 2 Monitor")
+        if self.test_mode:
+            self.setWindowTitle("BioStar 2 Monitor · Tests bez sertifikāta pārbaudes")
         self.setMinimumSize(720, 600)
         self.resize(1040, 710)
 
@@ -203,7 +206,7 @@ class MonitorWindow(QMainWindow):
         ca_file = self.ca_file
 
         def connect():
-            client = BioStarClient(address, ca_file)
+            client = BioStarClient(address, ca_file, verify=not self.test_mode)
             client.login(username, password)
             return client, client.snapshot()
 
@@ -229,9 +232,10 @@ class MonitorWindow(QMainWindow):
         self.pool.start(self.job)
 
     def set_busy(self, busy):
-        for widget in (self.address, self.username, self.password, self.cert_button,
+        for widget in (self.address, self.username, self.password,
                        self.connect_button, self.demo):
             widget.setEnabled(not busy and self.client is None)
+        self.cert_button.setEnabled(not self.test_mode and not busy and self.client is None)
         self.refresh.setEnabled(not busy and self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
         self.progress.setVisible(busy)
