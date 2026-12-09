@@ -19,6 +19,16 @@ py -m venv .venv
 
 Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē līdz 200 jaunākajiem notikumiem no pēdējām 24 stundām, rāda laiku datora laika joslā un saglabā BioStar notikuma kodu. Kamēr savienojums ir aktīvs, dati atjaunojas ik pēc 30 sekundēm. Poga **Atvienot** iztīra vietējo sesiju un pārskatu.
 
+## Savienojuma tests bez sertifikāta pārbaudes
+
+Ja testa serverim nav uzticama sertifikāta, palaid lietotni ar šo opciju:
+
+```powershell
+.\.venv\Scripts\python.exe main.py --test-no-verify
+```
+
+Testa režīms joprojām izmanto HTTPS, bet izlaiž sertifikāta un servera nosaukuma pārbaudi. Izmanto to tikai ar testa serveri un testa kontu. Loga virsrakstā redzams, ka pārbaude ir izslēgta. Lai to atkal ieslēgtu, aizver lietotni un palaid bez šīs opcijas.
+
 ## Kartes ID notikumu žurnālā
 
 Kolonnā **Kartes ID** redzama vērtība no konkrētā notikuma, ja serveris atgriež `card_id`. Programma saglabā kartes numura sākuma nulles, ja API to atgriež kā tekstu. Simbols **—** nozīmē, ka notikumā kartes ID nav pieejams. No lietotāja piesaistīto karšu saraksta vien nevar noteikt, kura karte tika izmantota. Suprema ierīču SDK dokumentācijā norādīts, ka veiksmīgai autentifikācijai ierīce var atgriezt tikai lietotāja ID.
