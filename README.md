@@ -33,6 +33,21 @@ Demonstrācijas režīmā vienam lietotājam pirmajās divās rindās redzami pa
 
 [Suprema ierīču SDK žurnāla dokumentācija](https://docs.supremainc.com/en/developer/biostar_sdk/log_management_api/)
 
+## Kartes ID imports no ārēja avota
+
+Pēc pieslēgšanās spied **Importēt karšu ID…** un izvēlies JSON failu (līdz 1 MiB) no tā paša BioStar servera integrācijas. Faila formāts ar izdomātiem datiem:
+
+```json
+[
+  {"device_id": "11001", "event_id": "501", "card_id": "00042000"},
+  {"device_id": "11001", "event_id": "502", "card_id": "00042001"}
+]
+```
+
+Integrācijai jānorāda BioStar notikuma `id` laukā `event_id` un notikuma ierīces ID laukā `device_id`. Kartes numuru norādi kā tekstu, lai saglabātu sākuma nulles. Monitor izmanto importu tikai tad, ja sakrīt abi identifikatori un BioStar rindā kartes ID nav pieejams. Atkārtots imports aizstāj iepriekšējo, un atvienošanās to izdzēš no atmiņas.
+
+Importam vajadzīgs ārējs avots, kas reģistrē kartes nolasījumu un zina tam atbilstošo BioStar notikuma ID. Rosslare, XPass, DM-20 un CS-40 tiešā nolasīšana šajā importā nav iekļauta.
+
 ## Faili
 
 | Fails | Uzdevums |

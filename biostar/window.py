@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from .api import BioStarClient
+from .card_import import event_key, load_card_ids
 from .demo import DemoClient
 from .jobs import Job
 
@@ -51,6 +52,8 @@ class MonitorWindow(QMainWindow):
         self.client = None
         self.job = None
         self.ca_file = None
+        self.event_rows = []
+        self.imported_cards = {}
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         self.setMinimumSize(720, 600)
@@ -80,6 +83,9 @@ class MonitorWindow(QMainWindow):
         self.disconnect = QPushButton("Atvienot")
         self.disconnect.clicked.connect(self.reset)
         tools.addWidget(self.refresh)
+        self.import_cards = QPushButton("Importēt karšu ID…")
+        self.import_cards.clicked.connect(self.import_card_ids)
+        tools.addWidget(self.import_cards)
         tools.addWidget(self.disconnect)
         layout.addLayout(tools)
 
@@ -91,7 +97,7 @@ class MonitorWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.events = self.table(["Laiks (lokālais)", "Lietotājs", "Kartes ID", "Ierīce", "Durvis", "Kods"])
         self.events.horizontalHeaderItem(2).setToolTip(
-            "Kartes ID no konkrētā BioStar notikuma. — nozīmē, ka kartes ID nav pieejams."
+            "Kartes ID no BioStar notikuma vai ar to sasaistīta importa. — nozīmē, ka kartes ID nav pieejams."
         )
         self.devices = self.table(["Ierīce", "ID", "Statuss"])
         self.tabs.addTab(self.events, "Notikumu žurnāls")
@@ -247,11 +253,14 @@ class MonitorWindow(QMainWindow):
             widget.setEnabled(can_connect)
         self.cert_button.setEnabled(can_connect and not self.test_mode.isChecked())
         self.refresh.setEnabled(not busy and self.client is not None)
+        self.import_cards.setEnabled(not busy and self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
         self.progress.setVisible(busy)
 
     def reset(self):
         self.client = None
+        self.event_rows = []
+        self.imported_cards = {}
         self.timer.stop()
         self.events.setRowCount(0)
         self.devices.setRowCount(0)
@@ -269,6 +278,40 @@ class MonitorWindow(QMainWindow):
         self.status.setText(message)
         self.set_busy(False)
 
+    def import_card_ids(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Importēt karšu ID", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            cards = load_card_ids(path)
+        except OSError:
+            self.status.setText("Neizdevās nolasīt JSON failu.")
+            return
+        except ValueError as exc:
+            self.status.setText(str(exc))
+            return
+        self.imported_cards = cards
+        matched = self.render_events()
+        self.status.setText(f"No faila papildināti {matched} redzamie notikumi.")
+
+    def render_events(self):
+        rows = []
+        matched = 0
+        for event in self.event_rows:
+            card = event_card_id(event)
+            imported = self.imported_cards.get(event_key(event))
+            if card == "—" and imported is not None:
+                card = imported
+                matched += 1
+            rows.append((
+                local_time(event.get("datetime")), display_ref(event.get("user_id"), "name", "user_id", "id"),
+                card, display_ref(event.get("device_id"), "name", "id"),
+                display_ref(event.get("door_id"), "name", "id"),
+                display_ref(event.get("event_type_id"), "code", "id"),
+            ))
+        self.populate(self.events, rows)
+        return matched
+
     def on_snapshot(self, result):
         self.job = None
         self.client, (devices, events) = result
@@ -277,13 +320,8 @@ class MonitorWindow(QMainWindow):
              DEVICE_STATUS.get(str(row.get("status")), display_ref(row.get("status"))))
             for row in devices
         ])
-        self.populate(self.events, [
-            (local_time(row.get("datetime")), display_ref(row.get("user_id"), "name", "user_id", "id"),
-             event_card_id(row),
-             display_ref(row.get("device_id"), "name", "id"), display_ref(row.get("door_id"), "name", "id"),
-             display_ref(row.get("event_type_id"), "code", "id"))
-            for row in events
-        ])
+        self.event_rows = events
+        self.render_events()
         self.device_count.setText(str(len(devices)))
         self.online_count.setText(str(sum(str(row.get("status")) == "1" for row in devices)))
         self.event_count.setText(str(len(events)))
