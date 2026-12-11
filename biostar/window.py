@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QThreadPool, QTimer, Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
+    QAbstractItemView, QApplication, QCheckBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
     QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from .api import BioStarClient
 from .demo import DemoClient
 from .doors import DoorDialog
+from .guard import ALARM_LABELS, door_states
 from .jobs import Job
 
 
@@ -52,6 +53,7 @@ class MonitorWindow(QMainWindow):
         self.client = None
         self.job = None
         self.ca_file = None
+        self.active_guard_alarms = set()
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         self.setMinimumSize(720, 600)
@@ -100,6 +102,15 @@ class MonitorWindow(QMainWindow):
         self.devices = self.table(["Ierīce", "ID", "Statuss"])
         self.tabs.addTab(self.events, "Notikumu žurnāls")
         self.tabs.addTab(self.devices, "Ierīces")
+        guard_page = QWidget()
+        guard_layout = QVBoxLayout(guard_page)
+        self.guard_status = self.label("Nav savienojuma.", "muted")
+        self.guard_status.setWordWrap(True)
+        guard_layout.addWidget(self.guard_status)
+        self.guard = self.table(["Durvju ID", "Durvis un atrašanās vieta", "Pēdējais sensora stāvoklis",
+                                 "Aktīvās trauksmes", "Pēdējais notikums"])
+        guard_layout.addWidget(self.guard)
+        self.tabs.addTab(guard_page, "Apsardze")
         layout.addWidget(self.tabs, 1)
         self.effect = QGraphicsOpacityEffect(self.tabs)
         self.effect.setOpacity(1)
@@ -273,6 +284,10 @@ class MonitorWindow(QMainWindow):
         self.timer.stop()
         self.events.setRowCount(0)
         self.devices.setRowCount(0)
+        self.guard.setRowCount(0)
+        self.active_guard_alarms.clear()
+        self.guard_status.setText("Nav savienojuma.")
+        self.tabs.setTabText(2, "Apsardze")
         for metric in (self.device_count, self.online_count, self.event_count):
             metric.setText("—")
         self.status.setText("Atvienots.")
@@ -284,8 +299,32 @@ class MonitorWindow(QMainWindow):
             self.reset()
         elif self.client:
             message += " Tablās redzami iepriekš ielādētie dati."
+            self.guard_status.setText("Atjaunošana neizdevās. Redzami iepriekš ielādētie dati.")
         self.status.setText(message)
         self.set_busy(False)
+
+    def update_guard(self, events):
+        states = door_states(events)
+        rows = []
+        alarms = set()
+        for door_id, state in states.items():
+            active = state["alarms"]
+            alarms.update((door_id, kind) for kind in active)
+            rows.append((door_id, str(state["name"] or "—"), state["sensor"] or "Nav datu",
+                         ", ".join(ALARM_LABELS[kind] for kind in active) or "—",
+                         state["time"].astimezone().strftime("%d.%m.%Y %H:%M:%S")))
+        rows.sort(key=lambda row: (row[3] == "—", row[1].casefold(), row[0]))
+        self.populate(self.guard, rows)
+        count = len(alarms)
+        self.tabs.setTabText(2, f"Apsardze ({count})" if count else "Apsardze")
+        self.guard_status.setText(
+            "Trauksmes un sensora stāvoklis no pēdējiem ielādētajiem BioStar notikumiem · "
+            f"atjaunots {datetime.now():%H:%M:%S}."
+            if rows else "Ielādētajā žurnālā nav durvju sensora vai trauksmes notikumu."
+        )
+        if alarms - self.active_guard_alarms:
+            QApplication.beep()
+        self.active_guard_alarms = alarms
 
     def on_snapshot(self, result):
         self.job = None
@@ -305,6 +344,7 @@ class MonitorWindow(QMainWindow):
         self.device_count.setText(str(len(devices)))
         self.online_count.setText(str(sum(str(row.get("status")) == "1" for row in devices)))
         self.event_count.setText(str(len(events)))
+        self.update_guard(events)
         mode = "Demonstrācija" if isinstance(self.client, DemoClient) else "Savienots"
         self.status.setText(f"{mode} · atjaunots {datetime.now():%H:%M:%S}")
         self.timer.start()

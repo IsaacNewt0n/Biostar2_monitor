@@ -43,6 +43,16 @@ Pēc pieslēgšanās vai demonstrācijas palaišanas nospied **Durvis…**. Ieva
 
 Komandu veikšanai BioStar kontam vajag attiecīgās durvju vadības tiesības. Demonstrācija izmanto parauga durvis un komandas apstrādā lokāli. Reālās komandas un sensora lauka formāts jāpārbauda konkrētajā BioStar 2.9.10 serverī.
 
+## Apsardzes pārskats
+
+Cilnē **Apsardze** redzamas durvis, par kurām ielādēti sensora vai trauksmes notikumi. Atrašanās vietai iekļauj korpusu, stāvu vai telpu durvju nosaukumā BioStar. Pie jaunas aktīvas trauksmes Monitor pieprasa sistēmas skaņas signālu. Pēdējais sensora stāvoklis balstās uz atvēršanas un aizvēršanas notikumiem. Ja šādu notikumu nav, redzams **Nav datu**.
+
+Demonstrācijā redzami abi trauksmju veidi un vienas aizvērtas durvis. Reālajā sistēmā trauksmes notikumu kodi un durvju ID jāpārbauda uz vienas testa durvīm. Pārskats balstās uz līdz 200 jaunākajiem notikumiem 24 stundu laikā un atjaunojas ik pēc 30 sekundēm. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
+
+Iestati 30–60 sekunžu aizturi un vietējās sirēnas vadību BioStar un durvju kontrolierī. Pārbaudi, ka aizture sākas pēc faktiskas atvēršanas un vietējā sirēna izslēdzas pēc pilnīgas aizvēršanas. Monitor ir papildu apsardzes ekrāns.
+
+[Suprema notikumu kodu dokumentācija](https://docs.supremainc.com/en/developer/biostar_sdk/log_management_api/)
+
 ## Faili
 
 | Fails | Uzdevums |
