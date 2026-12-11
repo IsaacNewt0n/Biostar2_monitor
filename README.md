@@ -49,7 +49,9 @@ Ar pogu **Apsardze…** atver atsevišķu logu. Tajā redzamas izvēlētās durv
 
 Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugāmās durvis. Iezīmējot rindu, vari norādīt atrašanās vietu un izvēlēties paziņojumu veidus. Nospied **Lietot**, lai apstiprinātu. Iestatījumi ir spēkā līdz atvienošanās brīdim.
 
-Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts, Monitor saglabā paziņojumu un pieprasa sistēmas uzmanības signālu galvenajam logam.
+Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
+
+Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā. Vietējās sirēnas izslēgšanu vada kontroliera iestatījumi.
 
 Demonstrācijā redzami abi trauksmju veidi un vienas aizvērtas durvis. Reālajā sistēmā trauksmes notikumu kodi un durvju ID jāpārbauda uz vienas testa durvīm. Pārskats balstās uz līdz 200 jaunākajiem notikumiem 24 stundu laikā un atjaunojas ik pēc 30 sekundēm. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
 

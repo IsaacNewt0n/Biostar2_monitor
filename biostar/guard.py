@@ -39,17 +39,20 @@ def door_states(events):
     states = {}
     # API snapshots are newest first, including entries with equal timestamps.
     for timestamp, code, door_id, name in sorted(reversed(readings), key=lambda row: row[0]):
-        state = states.setdefault(door_id, {"name": None, "sensor": None, "alarms": {}})
+        state = states.setdefault(door_id, {"name": None, "sensor": None, "alarms": {}, "cleared": {}})
         if name:
             state["name"] = name
         if code == OPENED:
             state["sensor"] = "Atvērtas"
         elif code == CLOSED:
             state["sensor"] = "Aizvērtas"
-            state["alarms"].pop(HELD, None)
+            state["alarms"].clear()
+            state["cleared"].update(dict.fromkeys(ALARM_LABELS, timestamp))
         elif code in ALARM_START:
             state["alarms"].setdefault(ALARM_START[code], timestamp)
         else:
-            state["alarms"].pop(ALARM_CLEAR[code], None)
+            kind = ALARM_CLEAR[code]
+            state["alarms"].pop(kind, None)
+            state["cleared"][kind] = timestamp
         state["time"] = timestamp
     return states
