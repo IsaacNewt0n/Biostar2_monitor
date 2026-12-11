@@ -64,12 +64,23 @@ class BioStarClient:
                 session = response.headers.get("bs-session-id")
         except HTTPError as exc:
             code = exc.code
-            exc.close()
+            detail = ""
+            try:
+                if code == 400:
+                    body = json.loads(exc.read(4096))
+                    result = body.get("Response") if isinstance(body, dict) else None
+                    message = result.get("message") if isinstance(result, dict) else None
+                    if isinstance(message, str):
+                        detail = " ".join(message.split())[:240]
+            except (OSError, ValueError):
+                pass
+            finally:
+                exc.close()
             if code == 401 and self.session:
                 raise SessionExpired("Sesija beigusies. Pieslēdzies vēlreiz.") from None
             hints = {401: "Pārbaudi lietotājvārdu un paroli.", 403: "Pārbaudi konta tiesības.",
                      404: "Pārbaudi BioStar servera adresi un portu."}
-            raise BioStarError(f"HTTP {code}. {hints.get(code, 'Pieprasījums neizdevās.')}") from None
+            raise BioStarError(f"HTTP {code}. {detail or hints.get(code, 'Pieprasījums neizdevās.')}") from None
         except URLError as exc:
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise BioStarError("HTTPS sertifikātu nevar pārbaudīt. Pārbaudi servera adresi vai izvēlies atbilstošo PEM sertifikātu.") from None
@@ -149,6 +160,10 @@ class BioStarClient:
         return door
 
     def door_command(self, door_id, command):
-        if command not in ("unlock", "lock", "clear_alarm"):
+        path = self._door_path(door_id)
+        if command == "unlock":
+            self._request("/api/doors/open", {"DoorCollection": {"rows": [{"id": door_id}]}})
+            return
+        if command not in ("lock", "clear_alarm"):
             raise BioStarError("Neatbalstīta durvju komanda.")
-        self._request(f"{self._door_path(door_id)}/{command}", {})
+        self._request(f"{path}/{command}", {})
