@@ -47,6 +47,8 @@ Komandu veikšanai BioStar kontam vajag attiecīgās durvju vadības tiesības. 
 
 Cilnē **Apsardze** redzamas durvis, par kurām ielādēti sensora vai trauksmes notikumi. Atrašanās vietai iekļauj korpusu, stāvu vai telpu durvju nosaukumā BioStar. Pie jaunas aktīvas trauksmes Monitor pieprasa sistēmas skaņas signālu. Pēdējais sensora stāvoklis balstās uz atvēršanas un aizvēršanas notikumiem. Ja šādu notikumu nav, redzams **Nav datu**.
 
+Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID, atzīmē vajadzīgās durvis un nospied **Lietot**. Pārskata skaitītāji un skaņas signāli attiecas uz izvēlētajām durvīm. Jauna trauksme izceļ trauksmju skaitītāju ar īsu animāciju. Izvēle ir spēkā līdz atvienošanās brīdim. Ja nav atzīmētas nevienas durvis, pārskats ir tukšs un apsardzes skaņa ir izslēgta.
+
 Demonstrācijā redzami abi trauksmju veidi un vienas aizvērtas durvis. Reālajā sistēmā trauksmes notikumu kodi un durvju ID jāpārbauda uz vienas testa durvīm. Pārskats balstās uz līdz 200 jaunākajiem notikumiem 24 stundu laikā un atjaunojas ik pēc 30 sekundēm. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
 
 Iestati 30–60 sekunžu aizturi un vietējās sirēnas vadību BioStar un durvju kontrolierī. Pārbaudi, ka aizture sākas pēc faktiskas atvēršanas un vietējā sirēna izslēdzas pēc pilnīgas aizvēršanas. Monitor ir papildu apsardzes ekrāns.
