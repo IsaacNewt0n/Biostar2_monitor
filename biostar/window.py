@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from .api import BioStarClient
 from .demo import DemoClient
+from .doors import DoorDialog
 from .jobs import Job
 
 
@@ -80,6 +81,9 @@ class MonitorWindow(QMainWindow):
         self.disconnect = QPushButton("Atvienot")
         self.disconnect.clicked.connect(self.reset)
         tools.addWidget(self.refresh)
+        self.doors_button = QPushButton("Durvis…")
+        self.doors_button.clicked.connect(self.open_doors)
+        tools.addWidget(self.doors_button)
         tools.addWidget(self.disconnect)
         layout.addLayout(tools)
 
@@ -225,6 +229,19 @@ class MonitorWindow(QMainWindow):
             client = self.client
             self.start_job(lambda: (client, client.snapshot()), "Atjauno datus…")
 
+    def open_doors(self):
+        if self.client is None or self.job is not None:
+            return
+        self.timer.stop()
+        dialog = DoorDialog(self.client, self.pool, self)
+        dialog.exec()
+        expired = dialog.expired
+        dialog.deleteLater()
+        if expired:
+            self.on_error("Sesija beigusies. Pieslēdzies vēlreiz.", True)
+        else:
+            self.timer.start()
+
     def start_job(self, action, message):
         self.status.setText(message)
         self.job = Job(action)
@@ -247,6 +264,7 @@ class MonitorWindow(QMainWindow):
             widget.setEnabled(can_connect)
         self.cert_button.setEnabled(can_connect and not self.test_mode.isChecked())
         self.refresh.setEnabled(not busy and self.client is not None)
+        self.doors_button.setEnabled(not busy and self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
         self.progress.setVisible(busy)
 
