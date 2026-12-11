@@ -366,6 +366,7 @@ class MonitorWindow(QMainWindow):
         self.set_busy(False)
 
     def show_guard_window(self):
+        self.guard_window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
         self.guard_window.showNormal()
         self.guard_window.raise_()
         self.guard_window.activateWindow()
@@ -447,7 +448,10 @@ class MonitorWindow(QMainWindow):
             self.guard_notices = (self.guard_notices + notices)[-3:]
             self.guard_notice_text.setText("\n".join(self.guard_notices))
             self.guard_notice.show()
-            QApplication.alert(self.guard_window if self.guard_window.isVisible() else self, 5000)
+            if not self.guard_window.isVisible() or self.guard_window.isMinimized():
+                self.guard_window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+                self.guard_window.showNormal()
+            QApplication.alert(self.guard_window, 5000)
             if self.guard_sound.isChecked():
                 QApplication.beep()
             self.guard_pulse.stop()
