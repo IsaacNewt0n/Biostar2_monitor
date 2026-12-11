@@ -53,6 +53,8 @@ Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar 
 
 Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā. Vietējās sirēnas izslēgšanu vada kontroliera iestatījumi.
 
+Lai manuāli atiestatītu trauksmi, izvēlies vienu durvju rindu apsardzes logā un nospied **Atiestatīt trauksmi…**. Pēc apstiprināšanas Monitor nosūta BioStar durvju trauksmes atiestatīšanas komandu un atjauno notikumus. Fiziskās sirēnas darbība ir atkarīga no BioStar un kontroliera konfigurācijas.
+
 Demonstrācijā redzami abi trauksmju veidi un vienas aizvērtas durvis. Reālajā sistēmā trauksmes notikumu kodi un durvju ID jāpārbauda uz vienas testa durvīm. Pārskats balstās uz līdz 200 jaunākajiem notikumiem 24 stundu laikā un atjaunojas ik pēc 30 sekundēm. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
 
 Iestati 30–60 sekunžu aizturi un vietējās sirēnas vadību BioStar un durvju kontrolierī. Pārbaudi, ka aizture sākas pēc faktiskas atvēršanas un vietējā sirēna izslēdzas pēc pilnīgas aizvēršanas. Monitor ir papildu apsardzes ekrāns.

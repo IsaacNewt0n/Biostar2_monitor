@@ -4,7 +4,7 @@ from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QThreadPool, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QDialog, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
-    QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QProgressBar,
+    QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -157,6 +157,7 @@ class MonitorWindow(QMainWindow):
         guard_layout.addWidget(self.guard_notice)
         self.guard = self.table(["Durvju ID", "Durvis un atrašanās vieta", "Sensora stāvoklis",
                                  "Aktīvās trauksmes", "Pēdējais notikums"])
+        self.guard.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.guard.horizontalHeaderItem(2).setToolTip("Pēdējais zināmais durvju sensora stāvoklis.")
         header = self.guard.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -164,6 +165,13 @@ class MonitorWindow(QMainWindow):
         for column, width in ((0, 76), (2, 175), (3, 202), (4, 154)):
             self.guard.setColumnWidth(column, width)
         guard_layout.addWidget(self.guard, 1)
+        self.guard_reset = QPushButton("Atiestatīt trauksmi…")
+        self.guard_reset.clicked.connect(self.reset_guard_alarm)
+        self.guard.itemSelectionChanged.connect(self.update_guard_reset)
+        guard_layout.addWidget(self.guard_reset, alignment=Qt.AlignmentFlag.AlignRight)
+        self.guard_reset_status = self.label("", "muted")
+        self.guard_reset_status.setWordWrap(True)
+        guard_layout.addWidget(self.guard_reset_status)
         layout.addWidget(self.tabs, 1)
         self.effect = QGraphicsOpacityEffect(self.tabs)
         self.effect.setOpacity(1)
@@ -332,6 +340,7 @@ class MonitorWindow(QMainWindow):
         self.guard_select.setEnabled(not busy and self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
         self.progress.setVisible(busy)
+        self.update_guard_reset()
 
     def reset(self):
         self.client = None
@@ -341,6 +350,7 @@ class MonitorWindow(QMainWindow):
         self.guard_selection = None
         self.guard_catalog.clear()
         self.guard_settings.clear()
+        self.guard_reset_status.clear()
         self.guard_sound.setChecked(True)
         self.dismiss_guard_notice()
         self.guard_states.clear()
@@ -361,6 +371,49 @@ class MonitorWindow(QMainWindow):
             self.guard_stale = True
             self.render_guard()
         self.status.setText(message)
+        self.set_busy(False)
+
+    def selected_guard_door(self):
+        rows = self.guard.selectionModel().selectedRows()
+        return self.guard.item(rows[0].row(), 0).text() if rows else None
+
+    def update_guard_reset(self):
+        door_id = self.selected_guard_door()
+        self.guard_reset.setEnabled(
+            self.client is not None and self.job is None
+            and door_id is not None and door_id.isascii() and door_id.isdecimal()
+        )
+
+    def reset_guard_alarm(self):
+        door_id = self.selected_guard_door()
+        client = self.client
+        if not self.guard_reset.isEnabled() or door_id is None:
+            return
+        answer = QMessageBox.question(
+            self.guard_window, "Atiestatīt trauksmi",
+            f"Nosūtīt trauksmes atiestatīšanu durvīm ID {door_id}?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes or self.client is not client or self.job is not None:
+            return
+        self.guard_reset_status.setText(f"Durvis {door_id} · nosūta atiestatīšanu…")
+        self.job = Job(lambda: client.door_command(door_id, "clear_alarm"))
+        self.job.signals.done.connect(self.guard_reset_done)
+        self.job.signals.failed.connect(self.guard_reset_failed)
+        self.set_busy(True)
+        self.pool.start(self.job)
+
+    def guard_reset_done(self, _):
+        self.job = None
+        self.guard_reset_status.setText("BioStar pieņēma komandu.")
+        self.reload()
+
+    def guard_reset_failed(self, message, expired):
+        self.job = None
+        if expired:
+            self.on_error(message, True)
+        self.guard_reset_status.setText(f"Atiestatīšana neizdevās. {message}")
         self.set_busy(False)
 
     def show_guard_window(self):
@@ -483,7 +536,12 @@ class MonitorWindow(QMainWindow):
             rows.append((door_id, name, sensor, ", ".join(ALARM_LABELS[kind] for kind in alarms) or "—",
                          timestamp.astimezone().strftime("%d.%m.%Y %H:%M:%S") if timestamp else "—"))
         rows.sort(key=lambda row: (row[3] == "—", row[1].casefold(), row[0]))
+        selected = self.selected_guard_door()
+        self.guard.clearSelection()
         self.populate(self.guard, rows)
+        for index, row in enumerate(rows):
+            if row[0] == selected:
+                self.guard.selectRow(index)
         for index, row in enumerate(rows):
             sensor_color = {"Atvērtas": "#f5c27b", "Aizvērtas": "#7cead5"}.get(row[2], "#a7b9d1")
             self.guard.item(index, 2).setForeground(QColor(sensor_color))
