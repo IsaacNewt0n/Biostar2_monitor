@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
 )
 
 
-from .guard import ALARM_LABELS
+from .guard import ALARM_LABELS, GuardDoorSettings
 
 
 class GuardSelection(QDialog):
@@ -37,6 +37,10 @@ class GuardSelection(QDialog):
         self.location = QLineEdit(placeholderText="Korpuss, stāvs vai telpa")
         self.location.setMaxLength(120)
         parameters.addRow("Atrašanās vieta", self.location)
+        self.siren_output = QLineEdit(placeholderText="OUT1 vai, piemēram, DM-20 / OUT1")
+        self.siren_output.setMaxLength(64)
+        self.siren_output.setToolTip("Kontrolierī konfigurētās sirēnas izejas apzīmējums.")
+        parameters.addRow("Sirēnas izeja", self.siren_output)
         self.notifications = {}
         for kind, label in ALARM_LABELS.items():
             checkbox = QCheckBox(label)
@@ -63,16 +67,22 @@ class GuardSelection(QDialog):
     def save_parameters(self):
         if self.editing_door is not None:
             enabled = frozenset(kind for kind, box in self.notifications.items() if box.isChecked())
-            self.settings[self.editing_door] = (self.location.text().strip(), enabled)
+            self.settings[self.editing_door] = GuardDoorSettings(
+                location=self.location.text().strip(),
+                notifications=enabled,
+                siren_output=self.siren_output.text().strip(),
+            )
 
     def edit_parameters(self, item, previous=None):
         self.save_parameters()
         self.editing_door = item.data(Qt.ItemDataRole.UserRole) if item else None
-        location, enabled = self.settings.get(self.editing_door, ("", ALARM_LABELS))
-        self.location.setText(location)
+        settings = self.settings.get(self.editing_door, GuardDoorSettings())
+        self.location.setText(settings.location)
+        self.siren_output.setText(settings.siren_output)
+        self.siren_output.setEnabled(item is not None)
         self.location.setEnabled(item is not None)
         for kind, box in self.notifications.items():
-            box.setChecked(kind in enabled)
+            box.setChecked(kind in settings.notifications)
             box.setEnabled(item is not None)
 
     def accept(self):

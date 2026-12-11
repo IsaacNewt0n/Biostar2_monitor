@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from .guard import CLOSED, FORCED, HELD, OPENED
+from .guard import CLOSED, FORCED, FORCED_CLEAR, HELD, HELD_CLEAR, OPENED
 
 
 class DemoClient:
@@ -54,4 +54,11 @@ class DemoClient:
                 "door_id": [{"id": door_id, "name": name}],
                 "event_type_id": {"code": str(code)},
             })
+        for door_id, code in (("1", FORCED_CLEAR), ("2", HELD_CLEAR)):
+            if self.doors[door_id].get("alarm") is False:
+                events.append({
+                    "datetime": now.isoformat(),
+                    "door_id": {"id": door_id},
+                    "event_type_id": {"code": str(code)},
+                })
         return devices, sorted(events, key=lambda event: event["datetime"], reverse=True)
