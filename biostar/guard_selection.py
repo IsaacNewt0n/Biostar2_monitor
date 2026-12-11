@@ -1,15 +1,20 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QPushButton, QVBoxLayout,
 )
 
 
+from .guard import ALARM_LABELS
+
+
 class GuardSelection(QDialog):
-    def __init__(self, names, selection, parent=None):
+    def __init__(self, names, selection, settings, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Izvēlies uzraugāmās durvis")
-        self.resize(490, 460)
+        self.resize(540, 600)
+        self.settings = settings.copy()
+        self.editing_door = None
         layout = QVBoxLayout(self)
         self.search = QLineEdit(placeholderText="Meklē pēc nosaukuma vai durvju ID")
         layout.addWidget(self.search)
@@ -28,6 +33,16 @@ class GuardSelection(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, door_id)
             checked = selection is None or door_id in selection
             item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        parameters = QFormLayout()
+        self.location = QLineEdit(placeholderText="Korpuss, stāvs vai telpa")
+        self.location.setMaxLength(120)
+        parameters.addRow("Atrašanās vieta", self.location)
+        self.notifications = {}
+        for kind, label in ALARM_LABELS.items():
+            checkbox = QCheckBox(label)
+            parameters.addRow("Paziņot par" if not self.notifications else "", checkbox)
+            self.notifications[kind] = checkbox
+        layout.addLayout(parameters)
         self.count = QLabel()
         layout.addWidget(self.count)
         buttons = QDialogButtonBox()
@@ -38,8 +53,31 @@ class GuardSelection(QDialog):
         layout.addWidget(buttons)
         self.search.textChanged.connect(self.filter_items)
         self.list.itemChanged.connect(self.update_count)
+        self.list.currentItemChanged.connect(self.edit_parameters)
+        self.list.setCurrentRow(0)
+        if not self.list.count():
+            self.edit_parameters(None)
         self.update_count()
         self.search.setFocus()
+
+    def save_parameters(self):
+        if self.editing_door is not None:
+            enabled = frozenset(kind for kind, box in self.notifications.items() if box.isChecked())
+            self.settings[self.editing_door] = (self.location.text().strip(), enabled)
+
+    def edit_parameters(self, item, previous=None):
+        self.save_parameters()
+        self.editing_door = item.data(Qt.ItemDataRole.UserRole) if item else None
+        location, enabled = self.settings.get(self.editing_door, ("", ALARM_LABELS))
+        self.location.setText(location)
+        self.location.setEnabled(item is not None)
+        for kind, box in self.notifications.items():
+            box.setChecked(kind in enabled)
+            box.setEnabled(item is not None)
+
+    def accept(self):
+        self.save_parameters()
+        super().accept()
 
     def selection(self):
         return {
