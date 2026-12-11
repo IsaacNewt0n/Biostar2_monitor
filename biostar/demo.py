@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+from .guard import CLOSED, FORCED, HELD, OPENED
+
 
 class DemoClient:
     def __init__(self):
@@ -29,7 +31,7 @@ class DemoClient:
             {"id": "11003", "name": "FaceStation • Noliktava", "status": "0"},
         ]
         now = datetime.now(timezone.utc)
-        return devices, [
+        events = [
             {
                 "datetime": (now - timedelta(minutes=3 + offset * 11)).isoformat(),
                 "user_id": {"name": f"Demo lietotājs {offset // 2 + 1}"},
@@ -40,3 +42,16 @@ class DemoClient:
             }
             for offset in range(12)
         ]
+        for seconds, door_id, name, code in (
+            (10, "1", "A korpuss / Galvenā ieeja", FORCED),
+            (11, "1", "A korpuss / Galvenā ieeja", OPENED),
+            (20, "2", "B korpuss / Darbnīca", HELD),
+            (65, "2", "B korpuss / Darbnīca", OPENED),
+            (80, "3", "B korpuss / Noliktava", CLOSED),
+        ):
+            events.append({
+                "datetime": (now - timedelta(seconds=seconds)).isoformat(),
+                "door_id": [{"id": door_id, "name": name}],
+                "event_type_id": {"code": str(code)},
+            })
+        return devices, sorted(events, key=lambda event: event["datetime"], reverse=True)

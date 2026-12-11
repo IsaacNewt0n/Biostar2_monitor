@@ -2,6 +2,10 @@ STYLE = """
 QWidget { background: #101725; color: #e9f1fb; font-family: "Segoe UI"; font-size: 14px; }
 QLabel { background: transparent; }
 QLabel#title { font-size: 32px; font-weight: 700; }
+QLabel#guardTitle { font-size: 22px; font-weight: 700; }
+QFrame#guardNotice { background: #422632; border: 1px solid #a25462; border-radius: 8px; }
+QLabel#guardNoticeText { color: #ffd8d4; font-weight: 600; }
+QPushButton#guardSelect { border-color: #4a817d; color: #b4f4e7; }
 QLabel#brand { font-size: 13px; font-weight: 700; color: #7cead5; }
 QLabel#muted { color: #a7b9d1; }
 QFrame#card, QFrame#connection { background: #192437; border: 1px solid #293a52; border-radius: 12px; }

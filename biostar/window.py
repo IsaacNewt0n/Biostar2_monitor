@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QThreadPool, QTimer, Qt
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QThreadPool, QTimer, Qt, QVariantAnimation
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
+    QAbstractItemView, QApplication, QCheckBox, QDialog, QFileDialog, QFrame, QGraphicsOpacityEffect, QGridLayout,
     QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QProgressBar,
     QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
@@ -10,6 +11,8 @@ from PySide6.QtWidgets import (
 from .api import BioStarClient
 from .demo import DemoClient
 from .doors import DoorDialog
+from .guard import ALARM_LABELS, door_states
+from .guard_selection import GuardSelection
 from .jobs import Job
 
 
@@ -52,6 +55,14 @@ class MonitorWindow(QMainWindow):
         self.client = None
         self.job = None
         self.ca_file = None
+        self.active_guard_alarms = set()
+        self.guard_selection = None
+        self.guard_settings = {}
+        self.guard_notices = []
+        self.guard_catalog = {}
+        self.guard_states = {}
+        self.guard_updated = None
+        self.guard_stale = False
         self.pool = QThreadPool(self)
         self.pool.setMaxThreadCount(1)
         self.setMinimumSize(720, 600)
@@ -66,11 +77,13 @@ class MonitorWindow(QMainWindow):
         layout.addWidget(self.label("Piekļuves kontroles pārskats", "title"))
         layout.addWidget(self.connection_panel())
 
-        cards = QHBoxLayout()
+        overview = QWidget()
+        cards = QHBoxLayout(overview)
+        cards.setContentsMargins(0, 0, 0, 0)
         self.device_count = self.card(cards, "Reģistrētās ierīces")
         self.online_count = self.card(cards, "Ierīces tiešsaistē")
         self.event_count = self.card(cards, "Ielādētie notikumi · pēdējās 24 h")
-        layout.addLayout(cards)
+        layout.addWidget(overview)
 
         tools = QHBoxLayout()
         self.status = self.label("Ievadi servera adresi vai atver demonstrāciju.", "muted")
@@ -84,6 +97,9 @@ class MonitorWindow(QMainWindow):
         self.doors_button = QPushButton("Durvis…")
         self.doors_button.clicked.connect(self.open_doors)
         tools.addWidget(self.doors_button)
+        guard_button = QPushButton("Apsardze…", objectName="guardSelect")
+        guard_button.clicked.connect(self.show_guard_window)
+        tools.addWidget(guard_button)
         tools.addWidget(self.disconnect)
         layout.addLayout(tools)
 
@@ -100,6 +116,55 @@ class MonitorWindow(QMainWindow):
         self.devices = self.table(["Ierīce", "ID", "Statuss"])
         self.tabs.addTab(self.events, "Notikumu žurnāls")
         self.tabs.addTab(self.devices, "Ierīces")
+        self.guard_window = QDialog(self)
+        self.guard_window.setWindowTitle("BioStar 2 Monitor · Apsardze")
+        self.guard_window.resize(980, 590)
+        guard_layout = QVBoxLayout(self.guard_window)
+        guard_layout.setContentsMargins(14, 14, 14, 14)
+        guard_layout.setSpacing(10)
+        guard_header = QHBoxLayout()
+        guard_header.addWidget(self.label("Durvju uzraudzība", "guardTitle"), 1)
+        self.guard_select = QPushButton("Izvēlēties durvis…", objectName="guardSelect")
+        self.guard_select.clicked.connect(self.open_guard_selection)
+        self.guard_sound = QCheckBox("Trauksmes skaņa")
+        self.guard_sound.setChecked(True)
+        guard_header.addWidget(self.guard_sound)
+        guard_header.addWidget(self.guard_select)
+        guard_layout.addLayout(guard_header)
+        summary = QHBoxLayout()
+        self.guard_door_count = self.card(summary, "Uzraudzītās durvis")
+        self.guard_open_count = self.card(summary, "Pēdējoreiz atvērtas")
+        self.guard_alarm_count = self.card(summary, "Aktīvās trauksmes")
+        guard_layout.addLayout(summary)
+        self.guard_pulse = QVariantAnimation(self, duration=460)
+        self.guard_pulse.setStartValue(QColor("#ffaca5"))
+        self.guard_pulse.setEndValue(QColor("#ff7f77"))
+        self.guard_pulse.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.guard_pulse.valueChanged.connect(
+            lambda color: self.guard_alarm_count.setStyleSheet(f"color: {color.name()};")
+        )
+        self.guard_status = self.label("Nav savienojuma.", "muted")
+        self.guard_status.setWordWrap(True)
+        guard_layout.addWidget(self.guard_status)
+        self.guard_notice = QFrame(objectName="guardNotice")
+        notice_layout = QHBoxLayout(self.guard_notice)
+        self.guard_notice_text = self.label("", "guardNoticeText")
+        self.guard_notice_text.setWordWrap(True)
+        notice_layout.addWidget(self.guard_notice_text, 1)
+        dismiss = QPushButton("Apstiprināt")
+        dismiss.clicked.connect(self.dismiss_guard_notice)
+        notice_layout.addWidget(dismiss)
+        self.guard_notice.hide()
+        guard_layout.addWidget(self.guard_notice)
+        self.guard = self.table(["Durvju ID", "Durvis un atrašanās vieta", "Sensora stāvoklis",
+                                 "Aktīvās trauksmes", "Pēdējais notikums"])
+        self.guard.horizontalHeaderItem(2).setToolTip("Pēdējais zināmais durvju sensora stāvoklis.")
+        header = self.guard.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        for column, width in ((0, 76), (2, 175), (3, 202), (4, 154)):
+            self.guard.setColumnWidth(column, width)
+        guard_layout.addWidget(self.guard, 1)
         layout.addWidget(self.tabs, 1)
         self.effect = QGraphicsOpacityEffect(self.tabs)
         self.effect.setOpacity(1)
@@ -265,6 +330,7 @@ class MonitorWindow(QMainWindow):
         self.cert_button.setEnabled(can_connect and not self.test_mode.isChecked())
         self.refresh.setEnabled(not busy and self.client is not None)
         self.doors_button.setEnabled(not busy and self.client is not None)
+        self.guard_select.setEnabled(not busy and self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
         self.progress.setVisible(busy)
 
@@ -273,6 +339,16 @@ class MonitorWindow(QMainWindow):
         self.timer.stop()
         self.events.setRowCount(0)
         self.devices.setRowCount(0)
+        self.active_guard_alarms.clear()
+        self.guard_selection = None
+        self.guard_catalog.clear()
+        self.guard_settings.clear()
+        self.guard_sound.setChecked(True)
+        self.dismiss_guard_notice()
+        self.guard_states.clear()
+        self.guard_updated = None
+        self.guard_stale = False
+        self.render_guard()
         for metric in (self.device_count, self.online_count, self.event_count):
             metric.setText("—")
         self.status.setText("Atvienots.")
@@ -284,8 +360,143 @@ class MonitorWindow(QMainWindow):
             self.reset()
         elif self.client:
             message += " Tablās redzami iepriekš ielādētie dati."
+            self.guard_stale = True
+            self.render_guard()
         self.status.setText(message)
         self.set_busy(False)
+
+    def show_guard_window(self):
+        self.guard_window.showNormal()
+        self.guard_window.raise_()
+        self.guard_window.activateWindow()
+
+    def dismiss_guard_notice(self):
+        self.guard_notices.clear()
+        self.guard_notice_text.clear()
+        self.guard_notice.hide()
+
+    def open_guard_selection(self):
+        if self.client is None or self.job is not None:
+            return
+        self.job = Job(self.client.list_doors)
+        self.job.signals.done.connect(self.choose_guard_doors)
+        self.job.signals.failed.connect(self.guard_catalog_error)
+        self.set_busy(True)
+        self.pool.start(self.job)
+
+    def guard_catalog_error(self, message, expired):
+        if expired:
+            self.on_error(message, expired)
+            return
+        self.status.setText(f"Neizdevās ielādēt durvju sarakstu. {message}")
+        self.choose_guard_doors(None)
+
+    def choose_guard_doors(self, doors):
+        self.job = None
+        self.set_busy(False)
+        client = self.client
+        if doors is not None:
+            self.guard_catalog = {
+                str(row["id"]): str(row.get("name") or f"Durvis {row['id']}")
+                for row in doors if type(row.get("id")) in (str, int) and str(row["id"]).strip()
+            }
+        names = self.guard_names()
+        self.render_guard()
+        if not names:
+            return
+        dialog = GuardSelection(names, self.guard_selection, self.guard_settings, self.guard_window)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        if accepted and self.client is client:
+            selection = dialog.selection()
+            self.guard_selection = None if selection == names.keys() else selection
+            self.guard_settings.update(dialog.settings)
+            self.render_guard()
+        dialog.deleteLater()
+
+    def guard_names(self):
+        names = dict(self.guard_catalog)
+        for door_id, state in self.guard_states.items():
+            name = state["name"]
+            if name or door_id not in names:
+                names[door_id] = str(name or f"Durvis {door_id}")
+        return names
+
+    def update_guard(self, events):
+        self.guard_states = door_states(events)
+        self.guard_updated = datetime.now()
+        self.guard_stale = False
+        alarms = {(door_id, kind) for door_id, state in self.guard_states.items()
+                  for kind in state["alarms"]}
+        new_alarms = alarms - self.active_guard_alarms
+        self.active_guard_alarms = alarms
+        self.render_guard()
+        notices = []
+        names = self.guard_names()
+        for door_id, kind in sorted(new_alarms):
+            if self.guard_selection is not None and door_id not in self.guard_selection:
+                continue
+            location, enabled = self.guard_settings.get(door_id, ("", ALARM_LABELS))
+            if kind not in enabled:
+                continue
+            when = self.guard_states[door_id]["alarms"][kind].astimezone().strftime("%H:%M:%S")
+            label = names[door_id]
+            if location:
+                label += f" · {location}"
+            notices.append(f"{when} · {ALARM_LABELS[kind]} · {label} (ID {door_id})")
+        if notices:
+            self.guard_notices = (self.guard_notices + notices)[-3:]
+            self.guard_notice_text.setText("\n".join(self.guard_notices))
+            self.guard_notice.show()
+            QApplication.alert(self.guard_window if self.guard_window.isVisible() else self, 5000)
+            if self.guard_sound.isChecked():
+                QApplication.beep()
+            self.guard_pulse.stop()
+            self.guard_pulse.start()
+
+    def render_guard(self):
+        names = self.guard_names()
+        if self.guard_selection is not None:
+            names = {door_id: names.get(door_id, f"Durvis {door_id}") for door_id in self.guard_selection}
+        rows = []
+        open_count = alarm_count = 0
+        for door_id, name in names.items():
+            state = self.guard_states.get(door_id, {})
+            sensor = state.get("sensor") or "Nav datu"
+            alarms = state.get("alarms", {})
+            timestamp = state.get("time")
+            open_count += sensor == "Atvērtas"
+            alarm_count += len(alarms)
+            location = self.guard_settings.get(door_id, ("", ()))[0]
+            if location:
+                name += f" · {location}"
+            rows.append((door_id, name, sensor, ", ".join(ALARM_LABELS[kind] for kind in alarms) or "—",
+                         timestamp.astimezone().strftime("%d.%m.%Y %H:%M:%S") if timestamp else "—"))
+        rows.sort(key=lambda row: (row[3] == "—", row[1].casefold(), row[0]))
+        self.populate(self.guard, rows)
+        for index, row in enumerate(rows):
+            sensor_color = {"Atvērtas": "#f5c27b", "Aizvērtas": "#7cead5"}.get(row[2], "#a7b9d1")
+            self.guard.item(index, 2).setForeground(QColor(sensor_color))
+            if row[3] != "—":
+                for column in range(self.guard.columnCount()):
+                    self.guard.item(index, column).setBackground(QColor("#342331"))
+                self.guard.item(index, 3).setForeground(QColor("#ff9a91"))
+        for metric, value in ((self.guard_door_count, len(rows)), (self.guard_open_count, open_count),
+                              (self.guard_alarm_count, alarm_count)):
+            metric.setText(str(value) if self.client else "—")
+        if not alarm_count:
+            self.guard_pulse.stop()
+        self.guard_alarm_count.setStyleSheet("color: #ff7f77;" if alarm_count else "")
+        title = "BioStar 2 Monitor · Apsardze"
+        self.guard_window.setWindowTitle(f"{title} ({alarm_count})" if alarm_count else title)
+        if self.client is None:
+            self.guard_status.setText("Nav savienojuma.")
+        elif self.guard_stale:
+            self.guard_status.setText("Atjaunošana neizdevās. Redzami iepriekš ielādētie dati.")
+        elif self.guard_selection == set():
+            self.guard_status.setText("Nav izvēlētas durvis. Uzraudzības skaņa ir izslēgta.")
+        elif self.guard_updated:
+            mode = "Visas durvis" if self.guard_selection is None else "Tikai izvēlētās durvis"
+            self.guard_status.setText(f"{mode} · pēdējie BioStar notikumi · {self.guard_updated:%H:%M:%S}")
 
     def on_snapshot(self, result):
         self.job = None
@@ -305,6 +516,7 @@ class MonitorWindow(QMainWindow):
         self.device_count.setText(str(len(devices)))
         self.online_count.setText(str(sum(str(row.get("status")) == "1" for row in devices)))
         self.event_count.setText(str(len(events)))
+        self.update_guard(events)
         mode = "Demonstrācija" if isinstance(self.client, DemoClient) else "Savienots"
         self.status.setText(f"{mode} · atjaunots {datetime.now():%H:%M:%S}")
         self.timer.start()
