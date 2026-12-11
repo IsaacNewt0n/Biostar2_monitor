@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 from .api import BioStarClient
 from .demo import DemoClient
 from .doors import DoorDialog
-from .guard import ALARM_LABELS, door_states
+from .guard import ALARM_LABELS, GuardDoorSettings, door_states
 from .guard_selection import GuardSelection
 from .jobs import Job
 
@@ -156,13 +156,13 @@ class MonitorWindow(QMainWindow):
         self.guard_notice.hide()
         guard_layout.addWidget(self.guard_notice)
         self.guard = self.table(["Durvju ID", "Durvis un atrašanās vieta", "Sensora stāvoklis",
-                                 "Aktīvās trauksmes", "Pēdējais notikums"])
+                                 "Aktīvās trauksmes", "Pēdējais notikums", "Sirēnas izeja"])
         self.guard.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.guard.horizontalHeaderItem(2).setToolTip("Pēdējais zināmais durvju sensora stāvoklis.")
         header = self.guard.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        for column, width in ((0, 76), (2, 175), (3, 202), (4, 154)):
+        for column, width in ((0, 76), (2, 175), (3, 202), (4, 154), (5, 120)):
             self.guard.setColumnWidth(column, width)
         guard_layout.addWidget(self.guard, 1)
         self.guard_reset = QPushButton("Atiestatīt trauksmi…")
@@ -491,12 +491,14 @@ class MonitorWindow(QMainWindow):
         for door_id, state in self.guard_states.items():
             if self.guard_selection is not None and door_id not in self.guard_selection:
                 continue
-            location, enabled = self.guard_settings.get(door_id, ("", ALARM_LABELS))
+            settings = self.guard_settings.get(door_id, GuardDoorSettings())
             label = names[door_id]
-            if location:
-                label += f" · {location}"
+            if settings.location:
+                label += f" · {settings.location}"
+            if settings.siren_output:
+                label += f" · Sirēnas izeja {settings.siren_output}"
             for kind, started in state["alarms"].items():
-                if kind not in enabled:
+                if kind not in settings.notifications:
                     continue
                 key = (door_id, kind)
                 prior = previous.get(door_id, {}).get("alarms", {}).get(kind)
@@ -530,11 +532,12 @@ class MonitorWindow(QMainWindow):
             timestamp = state.get("time")
             open_count += sensor == "Atvērtas"
             alarm_count += len(alarms)
-            location = self.guard_settings.get(door_id, ("", ()))[0]
-            if location:
-                name += f" · {location}"
+            settings = self.guard_settings.get(door_id, GuardDoorSettings())
+            if settings.location:
+                name += f" · {settings.location}"
             rows.append((door_id, name, sensor, ", ".join(ALARM_LABELS[kind] for kind in alarms) or "—",
-                         timestamp.astimezone().strftime("%d.%m.%Y %H:%M:%S") if timestamp else "—"))
+                         timestamp.astimezone().strftime("%d.%m.%Y %H:%M:%S") if timestamp else "—",
+                         settings.siren_output or "—"))
         rows.sort(key=lambda row: (row[3] == "—", row[1].casefold(), row[0]))
         selected = self.selected_guard_door()
         self.guard.clearSelection()

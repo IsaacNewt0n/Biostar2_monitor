@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 
@@ -12,6 +13,13 @@ ALARM_LABELS = {
 }
 ALARM_START = {FORCED: FORCED, FORCED_ALARM: FORCED, HELD: HELD, HELD_ALARM: HELD}
 ALARM_CLEAR = {FORCED_CLEAR: FORCED, HELD_CLEAR: HELD}
+
+
+@dataclass(frozen=True)
+class GuardDoorSettings:
+    location: str = ""
+    notifications: frozenset[int] = frozenset(ALARM_LABELS)
+    siren_output: str = ""
 
 
 def door_states(events):
