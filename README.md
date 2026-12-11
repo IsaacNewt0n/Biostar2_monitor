@@ -51,6 +51,8 @@ Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugām
 
 Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
 
+Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā. Vietējās sirēnas izslēgšanu vada kontroliera iestatījumi.
+
 Demonstrācijā redzami abi trauksmju veidi un vienas aizvērtas durvis. Reālajā sistēmā trauksmes notikumu kodi un durvju ID jāpārbauda uz vienas testa durvīm. Pārskats balstās uz līdz 200 jaunākajiem notikumiem 24 stundu laikā un atjaunojas ik pēc 30 sekundēm. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
 
 Iestati 30–60 sekunžu aizturi un vietējās sirēnas vadību BioStar un durvju kontrolierī. Pārbaudi, ka aizture sākas pēc faktiskas atvēršanas un vietējā sirēna izslēdzas pēc pilnīgas aizvēršanas. Monitor ir papildu apsardzes ekrāns.

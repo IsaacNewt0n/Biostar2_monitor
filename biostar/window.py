@@ -55,7 +55,6 @@ class MonitorWindow(QMainWindow):
         self.client = None
         self.job = None
         self.ca_file = None
-        self.active_guard_alarms = set()
         self.guard_selection = None
         self.guard_settings = {}
         self.guard_notices = []
@@ -339,7 +338,6 @@ class MonitorWindow(QMainWindow):
         self.timer.stop()
         self.events.setRowCount(0)
         self.devices.setRowCount(0)
-        self.active_guard_alarms.clear()
         self.guard_selection = None
         self.guard_catalog.clear()
         self.guard_settings.clear()
@@ -423,31 +421,40 @@ class MonitorWindow(QMainWindow):
         return names
 
     def update_guard(self, events):
+        previous = self.guard_states
         self.guard_states = door_states(events)
         self.guard_updated = datetime.now()
         self.guard_stale = False
-        alarms = {(door_id, kind) for door_id, state in self.guard_states.items()
-                  for kind in state["alarms"]}
-        new_alarms = alarms - self.active_guard_alarms
-        self.active_guard_alarms = alarms
+        cleared = {(door_id, kind): when for door_id, state in self.guard_states.items()
+                   for kind, when in state["cleared"].items()}
+        self.guard_notices = [
+            (key, started, message) for key, started, message in self.guard_notices
+            if key not in cleared or cleared[key] < started
+            or self.guard_states.get(key[0], {}).get("alarms", {}).get(key[1]) == started
+        ]
         self.render_guard()
         notices = []
         names = self.guard_names()
-        for door_id, kind in sorted(new_alarms):
+        for door_id, state in self.guard_states.items():
             if self.guard_selection is not None and door_id not in self.guard_selection:
                 continue
             location, enabled = self.guard_settings.get(door_id, ("", ALARM_LABELS))
-            if kind not in enabled:
-                continue
-            when = self.guard_states[door_id]["alarms"][kind].astimezone().strftime("%H:%M:%S")
             label = names[door_id]
             if location:
                 label += f" · {location}"
-            notices.append(f"{when} · {ALARM_LABELS[kind]} · {label} (ID {door_id})")
+            for kind, started in state["alarms"].items():
+                if kind not in enabled:
+                    continue
+                key = (door_id, kind)
+                prior = previous.get(door_id, {}).get("alarms", {}).get(kind)
+                if prior is not None and (key not in cleared or cleared[key] < prior or started <= prior):
+                    continue
+                when = started.astimezone().strftime("%H:%M:%S")
+                notices.append((key, started, f"{when} · {ALARM_LABELS[kind]} · {label} (ID {door_id})"))
+        self.guard_notices = sorted(self.guard_notices + notices, key=lambda notice: notice[1])[-3:]
+        self.guard_notice_text.setText("\n".join(message for _, _, message in self.guard_notices))
+        self.guard_notice.setVisible(bool(self.guard_notices))
         if notices:
-            self.guard_notices = (self.guard_notices + notices)[-3:]
-            self.guard_notice_text.setText("\n".join(self.guard_notices))
-            self.guard_notice.show()
             if not self.guard_window.isVisible() or self.guard_window.isMinimized():
                 self.guard_window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
                 self.guard_window.showNormal()
