@@ -33,6 +33,16 @@ Demonstrācijas režīmā vienam lietotājam pirmajās divās rindās redzami pa
 
 [Suprema ierīču SDK žurnāla dokumentācija](https://docs.supremainc.com/en/developer/biostar_sdk/log_management_api/)
 
+## Durvju vadība
+
+Pēc pieslēgšanās vai demonstrācijas palaišanas nospied **Durvis…**. Ievadi durvju ID vai nosaukuma daļu un izvēlies durvis no saraksta.
+
+- **Atbloķēt** un **Bloķēt** nosūta slēdzenes komandu. Fiziski atvērtu vai aizvērtu vērtni rāda atsevišķs sensora statuss.
+- **Dzēst trauksmi** nosūta izvēlēto durvju trauksmes dzēšanas komandu.
+- **Durvju sensors** rāda atvērtu vai aizvērtu stāvokli, ja API atgriež atpazītu `sensor_status` vērtību. Ja datu nav vai formāts nav atpazīts, redzams **nav datu**.
+
+Komandu veikšanai BioStar kontam vajag attiecīgās durvju vadības tiesības. Demonstrācija izmanto parauga durvis un komandas apstrādā lokāli. Reālās komandas un sensora lauka formāts jāpārbauda konkrētajā BioStar 2.9.10 serverī.
+
 ## Faili
 
 | Fails | Uzdevums |

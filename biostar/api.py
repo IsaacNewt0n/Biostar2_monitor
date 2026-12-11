@@ -117,3 +117,38 @@ class BioStarClient:
             "orders": [{"column": "datetime", "descending": True}],
         }})
         return self._rows(devices, "DeviceCollection"), self._rows(events, "EventCollection")
+
+    def list_doors(self):
+        doors = []
+        seen = set()
+        while True:
+            body, _ = self._request(f"/api/doors?limit=200&offset={len(doors)}")
+            rows = self._rows(body, "DoorCollection")
+            page_ids = {str(row["id"]) for row in rows if "id" in row}
+            if seen & page_ids:
+                raise BioStarError("BioStar atkārtoti atgrieza tās pašas durvis.")
+            seen.update(page_ids)
+            doors.extend(rows)
+            total = str(body["DoorCollection"].get("total", ""))
+            if not rows or (total.isdecimal() and len(doors) >= int(total)):
+                return doors
+            if not total.isdecimal() and len(rows) < 200:
+                return doors
+
+    @staticmethod
+    def _door_path(door_id):
+        if not isinstance(door_id, str) or not door_id.isascii() or not door_id.isdecimal():
+            raise BioStarError("Nederīgs durvju ID.")
+        return f"/api/doors/{door_id}"
+
+    def door(self, door_id):
+        body, _ = self._request(self._door_path(door_id))
+        door = body.get("Door")
+        if not isinstance(door, dict):
+            raise BioStarError("Nederīga BioStar API atbilde (Door).")
+        return door
+
+    def door_command(self, door_id, command):
+        if command not in ("unlock", "lock", "clear_alarm"):
+            raise BioStarError("Neatbalstīta durvju komanda.")
+        self._request(f"{self._door_path(door_id)}/{command}", {})

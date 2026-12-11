@@ -2,6 +2,26 @@ from datetime import datetime, timedelta, timezone
 
 
 class DemoClient:
+    def __init__(self):
+        self.doors = {
+            "1": {"id": "1", "name": "Galvenā ieeja", "sensor_status": "closed"},
+            "2": {"id": "2", "name": "Darbnīca", "sensor_status": "open"},
+            "3": {"id": "3", "name": "Noliktava"},
+        }
+
+    def list_doors(self):
+        return list(self.doors.values())
+
+    def door(self, door_id):
+        return self.doors[door_id]
+
+    def door_command(self, door_id, command):
+        door = self.doors[door_id]
+        if command == "clear_alarm":
+            door["alarm"] = False
+        else:
+            door["locked"] = command == "lock"
+
     def snapshot(self):
         devices = [
             {"id": "11001", "name": "CoreStation • Galvenā ieeja", "status": "1"},
