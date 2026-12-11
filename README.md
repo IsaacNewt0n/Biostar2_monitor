@@ -37,7 +37,7 @@ Demonstrācijas režīmā vienam lietotājam pirmajās divās rindās redzami pa
 
 Pēc pieslēgšanās vai demonstrācijas palaišanas nospied **Durvis…**. Ievadi durvju ID vai nosaukuma daļu un izvēlies durvis no saraksta.
 
-- **Atbloķēt** un **Bloķēt** nosūta slēdzenes komandu. Fiziski atvērtu vai aizvērtu vērtni rāda atsevišķs sensora statuss.
+- **Atbloķēt** nosūta BioStar durvju atvēršanas komandu. **Bloķēt** nosūta slēdzenes bloķēšanas komandu. Fiziski atvērtu vai aizvērtu vērtni rāda atsevišķs sensora statuss.
 - **Dzēst trauksmi** nosūta izvēlēto durvju trauksmes dzēšanas komandu.
 - **Durvju sensors** rāda atvērtu vai aizvērtu stāvokli, ja API atgriež atpazītu `sensor_status` vērtību. Ja datu nav vai formāts nav atpazīts, redzams **nav datu**.
 
