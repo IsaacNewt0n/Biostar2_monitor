@@ -1,7 +1,9 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from biostar.guard import CLOSED, FORCED, HELD, OPENED, GuardDoorSettings, update_door_states
+from biostar.guard import (
+    CLOSED, FORCED, FORCED_CLEAR, HELD, MAX_AUTO_RESET_ATTEMPTS, OPENED, GuardDoorSettings, update_door_states,
+)
 
 
 class GuardStateTest(unittest.TestCase):
@@ -16,8 +18,10 @@ class GuardStateTest(unittest.TestCase):
             "datetime": (self.start + timedelta(seconds=seconds)).isoformat(),
         }
 
-    def update(self, events=(), doors=None, seconds=0):
-        update_door_states(self.states, events, doors or {}, self.start + timedelta(seconds=seconds))
+    def update(self, events=(), doors=None, seconds=0, auto_reset_doors=frozenset()):
+        update_door_states(
+            self.states, events, doors or {}, self.start + timedelta(seconds=seconds), auto_reset_doors,
+        )
 
     def test_deadlines_follow_each_opening_and_survive_shorter_event_snapshots(self):
         events = [self.event("2", OPENED, 1), self.event("1", OPENED)]
@@ -58,6 +62,38 @@ class GuardStateTest(unittest.TestCase):
         self.update(doors={"1": {"sensor_status": "open"}}, seconds=5)
         self.update(doors={"1": {"sensor_status": "open"}}, seconds=10)
         self.assertEqual(self.states["1"].held_deadline(GuardDoorSettings()), self.start + timedelta(seconds=50))
+
+    def test_auto_reset_applies_only_to_enabled_door_after_an_alarm_and_close(self):
+        events = [
+            self.event("1", CLOSED, 3), self.event("2", CLOSED, 3), self.event("3", CLOSED, 3),
+            self.event("1", FORCED_CLEAR, 2), self.event("1", FORCED, 1), self.event("2", FORCED, 1),
+            self.event("1", OPENED), self.event("2", OPENED), self.event("3", OPENED),
+        ]
+        self.update(events, seconds=3, auto_reset_doors={"1", "3"})
+        first, second, third = (self.states[door_id] for door_id in ("1", "2", "3"))
+        self.assertEqual(first.reset_attempts_left, MAX_AUTO_RESET_ATTEMPTS)
+        self.assertFalse(first.alarms)
+        self.assertEqual(second.reset_attempts_left, 0)
+        self.assertEqual(third.reset_attempts_left, 0)
+
+    def test_reset_attempts_are_preserved_on_replay_and_cancelled_when_reopened(self):
+        events = [self.event("1", CLOSED, 2), self.event("1", FORCED, 1), self.event("1", OPENED)]
+        self.update(events, seconds=2, auto_reset_doors={"1"})
+        first = self.states["1"]
+        first.reset_attempts_left -= 1
+        self.update(events, {"1": {"sensor_status": "closed"}}, seconds=3, auto_reset_doors={"1"})
+        self.assertEqual(first.reset_attempts_left, MAX_AUTO_RESET_ATTEMPTS - 1)
+
+        self.update([self.event("1", OPENED, 4), *events], seconds=5, auto_reset_doors={"1"})
+        self.assertEqual(first.reset_attempts_left, 0)
+
+    def test_manual_reset_prevents_an_extra_command_on_close(self):
+        events = [self.event("1", FORCED, 1), self.event("1", OPENED)]
+        self.update(events, seconds=2, auto_reset_doors={"1"})
+        first = self.states["1"]
+        first.clear_alarms()
+        self.update(events, {"1": {"sensor_status": "closed"}}, seconds=3, auto_reset_doors={"1"})
+        self.assertEqual(first.reset_attempts_left, 0)
 
 
 if __name__ == "__main__":

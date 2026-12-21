@@ -16,6 +16,7 @@ ALARM_CLEAR = {FORCED_CLEAR: FORCED, HELD_CLEAR: HELD}
 SENSOR_LABELS = {"open": "Atvērtas", "closed": "Aizvērtas"}
 MIN_HELD_SECONDS = 30
 MAX_HELD_SECONDS = 60
+MAX_AUTO_RESET_ATTEMPTS = 3
 
 
 @dataclass(frozen=True)
@@ -24,6 +25,7 @@ class GuardDoorSettings:
     notifications: frozenset[int] = frozenset(ALARM_LABELS)
     siren_output: str = "OUT1"
     held_seconds: int = 45
+    reset_on_close: bool = False
 
 
 def sensor_status(door):
@@ -37,30 +39,42 @@ class GuardDoorState:
     sensor: str | None = None
     opened_at: datetime | None = None
     alarms: dict[int, datetime] = field(default_factory=dict)
+    alarm_since_closure: bool = False
+    reset_attempts_left: int = 0
     held_reset: bool = False
     last_event: datetime | None = None
     last_codes: set[int] = field(default_factory=set)
 
     def clear_alarms(self):
         self.alarms.clear()
+        self.alarm_since_closure = False
+        self.reset_attempts_left = 0
         self.held_reset = self.sensor == "open"
 
-    def set_sensor(self, status, timestamp):
+    def start_alarm(self, kind, timestamp):
+        self.alarms.setdefault(kind, timestamp)
+        self.alarm_since_closure = True
+
+    def set_sensor(self, status, timestamp, reset_on_close):
         if status == "closed":
+            attempts = MAX_AUTO_RESET_ATTEMPTS if self.alarm_since_closure else self.reset_attempts_left
             self.sensor = status
             self.opened_at = None
             self.clear_alarms()
+            if reset_on_close:
+                self.reset_attempts_left = attempts
         elif self.sensor != "open":
             self.sensor = status
             self.opened_at = timestamp
             self.held_reset = False
+            self.reset_attempts_left = 0
 
     def held_deadline(self, settings):
         if self.opened_at is not None and not self.held_reset and HELD not in self.alarms:
             return self.opened_at + timedelta(seconds=settings.held_seconds)
         return None
 
-    def apply_event(self, timestamp, code, name):
+    def apply_event(self, timestamp, code, name, reset_on_close):
         if self.last_event is not None and timestamp < self.last_event:
             return
         if timestamp != self.last_event:
@@ -72,9 +86,9 @@ class GuardDoorState:
         if name:
             self.name = name
         if code in (OPENED, CLOSED):
-            self.set_sensor("open" if code == OPENED else "closed", timestamp)
+            self.set_sensor("open" if code == OPENED else "closed", timestamp, reset_on_close)
         elif code in ALARM_START:
-            self.alarms.setdefault(ALARM_START[code], timestamp)
+            self.start_alarm(ALARM_START[code], timestamp)
         else:
             kind = ALARM_CLEAR[code]
             self.alarms.pop(kind, None)
@@ -82,7 +96,7 @@ class GuardDoorState:
                 self.held_reset = self.sensor == "open"
 
 
-def update_door_states(states, events, doors, observed_at):
+def update_door_states(states, events, doors, observed_at, auto_reset_doors=frozenset()):
     readings = []
     for event in events:
         event_type = event.get("event_type_id")
@@ -106,9 +120,9 @@ def update_door_states(states, events, doors, observed_at):
 
     # API snapshots are newest first, including entries with equal timestamps.
     for timestamp, code, door_id, name in sorted(reversed(readings), key=lambda row: row[0]):
-        states.setdefault(door_id, GuardDoorState()).apply_event(timestamp, code, name)
+        states.setdefault(door_id, GuardDoorState()).apply_event(timestamp, code, name, door_id in auto_reset_doors)
 
     for door_id, door in doors.items():
         status = sensor_status(door)
         if status:
-            states.setdefault(door_id, GuardDoorState()).set_sensor(status, observed_at)
+            states.setdefault(door_id, GuardDoorState()).set_sensor(status, observed_at, door_id in auto_reset_doors)

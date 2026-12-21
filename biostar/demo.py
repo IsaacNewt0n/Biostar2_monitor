@@ -6,9 +6,9 @@ from .guard import CLOSED, FORCED, FORCED_CLEAR, HELD, HELD_CLEAR, OPENED
 class DemoClient:
     def __init__(self):
         self.doors = {
-            "1": {"id": "1", "name": "Galvenā ieeja", "sensor_status": "open"},
-            "2": {"id": "2", "name": "Darbnīca", "sensor_status": "open"},
-            "3": {"id": "3", "name": "Noliktava", "sensor_status": "closed"},
+            "1": {"id": "1", "name": "Galvenā ieeja", "sensor_status": "open", "siren_on": True},
+            "2": {"id": "2", "name": "Darbnīca", "sensor_status": "open", "siren_on": True},
+            "3": {"id": "3", "name": "Noliktava", "sensor_status": "closed", "siren_on": False},
         }
         self.started = datetime.now(timezone.utc)
         self.door_events = []
@@ -27,6 +27,7 @@ class DemoClient:
     def door_command(self, door_id, command):
         door = self.doors[door_id]
         if command == "clear_alarm":
+            door["siren_on"] = False
             now = datetime.now(timezone.utc)
             self.record_door_event(door_id, FORCED_CLEAR, now)
             self.record_door_event(door_id, HELD_CLEAR, now)
@@ -48,6 +49,7 @@ class DemoClient:
             door["sensor_status"] = status
             self.record_door_event(door_id, CLOSED if event == CLOSED else OPENED, now)
         if event == FORCED:
+            door["siren_on"] = True
             self.record_door_event(door_id, FORCED, now)
 
     def snapshot(self):

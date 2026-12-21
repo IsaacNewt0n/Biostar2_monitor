@@ -55,11 +55,15 @@ Monitor sāk atskaiti no atvēršanas notikuma laika vai no brīža, kad pirmore
 
 Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
 
-Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā. Vietējās sirēnas izslēgšanu vada kontroliera iestatījumi.
+Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā.
 
 Lai manuāli atiestatītu trauksmi, izvēlies vienu durvju rindu apsardzes logā un nospied **Atiestatīt trauksmi…**. Kad BioStar pieņem komandu, Monitor noņem šo durvju aktīvās trauksmes un atjauno notikumus. Pēc atiestatīšanas automātiskais Monitor taimeris sāks jaunu atskaiti nākamajā atvēršanas reizē. Fiziskās sirēnas darbība ir atkarīga no BioStar un kontroliera konfigurācijas.
 
+Ja manuālā atiestatīšana apklusina fizisko sirēnu, sadaļā **Izvēlēties durvis…** šīm durvīm atzīmē **Atiestatīt trauksmi BioStar pēc aizvēršanas**. Ja Monitor ir konstatējis piespiedu vai ilgstošu atvēršanu un pēc tam saņem signālu par aizvēršanos, tas nosūta šo pašu BioStar komandu attiecīgajām durvīm. Kļūmes gadījumā Monitor mēģina vēl divās datu atjaunošanas reizēs, kamēr pēdējais zināmais sensora stāvoklis ir aizvērts. Katrai durvij šī opcija sākotnēji ir izslēgta.
+
 Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt**, lai pārbaudītu atskaiti. Nospied **Aizvērt** pirms termiņa, lai pārbaudītu atskaites atcelšanu, vai pēc termiņa, lai pārbaudītu trauksmes noņemšanu. **Atvērt piespiedu kārtā** rada tūlītēju simulētu BioStar trauksmes notikumu. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
+
+Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai automātisko atiestatīšanu, atver durvis piespiedu kārtā un aizver tās. Blakus vadības pogām stāvoklis mainās no **Sirēna skan** uz **Sirēna klusa**, kad BioStar demonstrācijas klients pieņem atiestatīšanas komandu.
 
 ### Fiziskā sirēna BioStar 2.9.10
 
@@ -67,7 +71,7 @@ Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt
 2. Katrai darbībai izvēlies DM‑20 vai CS‑40, pie kura pieslēgta sirēnas vadības izeja. Ja vadība pieejama pie **Relay**, pārbaudi sarakstā attiecīgo **Output 1**. Suprema ierīču SDK DM‑20 un CS‑40 izejas vada ar **Relay** darbību. Abu ierīču SDK kartējumā ražotāja numurētajai **OUTPUT 1** spailei atbilst `relayIndex = 5`. **Relay 1** apzīmē citu spaili. Ja Rosslare AY‑12K pieslēgts kā Wiegand lasītājs, identificē to durvju konfigurācijā kā lasītāju.
 3. Iestati darbības apturēšanas nosacījumu **Door Closed**, ja tas pieejams izvēlētajai darbībai, un pārbaudi uz testa durvīm piespiedu atvēršanu, aiztures pārsniegšanu, aizvēršanu un manuālo atiestatīšanu.
 
-`BS2_RunAction` ir Suprema ierīču SDK funkcija. Monitor izmanto BioStar 2 Local API, kura dokumentācijā šim risinājumam nav apstiprināta tieša `OUT1` pārslēgšanas komanda. Automātiskā trauksmes noņemšana notiek Monitor, un kontroliera konfigurācija vada fizisko sirēnu. Konkrētā 2.9.10 servera portu izvēlni, sensora statusa formātu un sirēnas darbību pārbauda ar pieslēgtām iekārtām.
+`BS2_RunAction` ir Suprema ierīču SDK funkcija. Monitor izmanto BioStar 2 Local API. Ieslēdzot automātisko atiestatīšanu, Monitor pēc aizvēršanas pieprasa dzēst durvju trauksmi. Kontroliera konfigurācija nosaka, vai šī komanda apklusina fizisko sirēnu. Konkrētā 2.9.10 servera portu izvēlni, sensora statusa formātu un sirēnas darbību pārbauda ar pieslēgtām iekārtām.
 
 [Suprema notikumu kodu dokumentācija](https://docs.supremainc.com/en/developer/biostar_sdk/log_management_api/)
 
