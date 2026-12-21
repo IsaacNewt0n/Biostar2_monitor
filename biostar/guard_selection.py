@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout,
 )
 
-
+from .widgets import heading, search_box
 from .guard import ALARM_LABELS, MAX_HELD_SECONDS, MIN_HELD_SECONDS, GuardDoorSettings
 
 
@@ -12,11 +12,16 @@ class GuardSelection(QDialog):
     def __init__(self, names, selection, settings, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Izvēlies uzraugāmās durvis")
-        self.resize(540, 600)
+        self.resize(560, 665)
         self.settings = settings.copy()
         self.editing_door = None
         layout = QVBoxLayout(self)
-        self.search = QLineEdit(placeholderText="Meklē pēc nosaukuma vai durvju ID")
+        layout.setContentsMargins(18, 18, 18, 16)
+        layout.setSpacing(10)
+        head = QHBoxLayout()
+        heading(head, "Uzraudzības iestatījumi", subtitle="BIOSTAR 2   /   APSARDZE", symbol="settings")
+        layout.addLayout(head)
+        self.search = search_box("Meklē pēc nosaukuma vai durvju ID")
         layout.addWidget(self.search)
 
         tools = QHBoxLayout()
@@ -33,6 +38,10 @@ class GuardSelection(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, door_id)
             checked = selection is None or door_id in selection
             item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
+        self.current_door = QLabel(objectName="muted")
+        self.current_door.setTextFormat(Qt.TextFormat.PlainText)
+        self.current_door.setWordWrap(True)
+        layout.addWidget(self.current_door)
         parameters = QFormLayout()
         self.location = QLineEdit(placeholderText="Korpuss, stāvs vai telpa")
         self.location.setMaxLength(120)
@@ -58,7 +67,7 @@ class GuardSelection(QDialog):
         self.count = QLabel()
         layout.addWidget(self.count)
         buttons = QDialogButtonBox()
-        buttons.addButton("Lietot", QDialogButtonBox.ButtonRole.AcceptRole)
+        buttons.addButton("Lietot", QDialogButtonBox.ButtonRole.AcceptRole).setObjectName("primary")
         buttons.addButton("Atcelt", QDialogButtonBox.ButtonRole.RejectRole)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -85,6 +94,7 @@ class GuardSelection(QDialog):
 
     def edit_parameters(self, item, previous=None):
         self.save_parameters()
+        self.current_door.setText(f"Iestatījumi · {item.text()}" if item else "Nav atrastas durvis")
         self.editing_door = item.data(Qt.ItemDataRole.UserRole) if item else None
         settings = self.settings.get(self.editing_door, GuardDoorSettings())
         self.location.setText(settings.location)
@@ -110,9 +120,14 @@ class GuardSelection(QDialog):
 
     def filter_items(self, text):
         query = text.strip().casefold()
+        first = -1
         for index in range(self.list.count()):
             item = self.list.item(index)
             item.setHidden(query not in item.text().casefold())
+            if first == -1 and not item.isHidden():
+                first = index
+        if not self.list.currentItem() or self.list.currentItem().isHidden():
+            self.list.setCurrentRow(first)
 
     def check_visible(self, state):
         self.list.blockSignals(True)

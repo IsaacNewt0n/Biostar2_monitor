@@ -92,6 +92,7 @@ def forced_door_events(events):
 class GuardDoorState:
     name: str | None = None
     sensor: str | None = None
+    sensor_source: str | None = None
     opened_at: datetime | None = None
     alarms: dict[int, datetime] = field(default_factory=dict)
     alarm_since_closure: bool = False
@@ -109,8 +110,10 @@ class GuardDoorState:
     def start_alarm(self, kind, timestamp):
         self.alarms.setdefault(kind, timestamp)
         self.alarm_since_closure = True
+        self.reset_attempts_left = 0
 
-    def set_sensor(self, status, timestamp, reset_on_close):
+    def set_sensor(self, status, timestamp, reset_on_close, *, source):
+        self.sensor_source = source
         if status == "closed":
             attempts = MAX_AUTO_RESET_ATTEMPTS if self.alarm_since_closure else self.reset_attempts_left
             self.sensor = status
@@ -141,7 +144,7 @@ class GuardDoorState:
         if name:
             self.name = name
         if code in (OPENED, CLOSED):
-            self.set_sensor("open" if code == OPENED else "closed", timestamp, reset_on_close)
+            self.set_sensor("open" if code == OPENED else "closed", timestamp, reset_on_close, source="event")
         elif code in ALARM_START:
             self.start_alarm(ALARM_START[code], timestamp)
         else:
@@ -152,6 +155,10 @@ class GuardDoorState:
 
 
 def update_door_states(states, events, doors, observed_at, auto_reset_doors=frozenset()):
+    # A previous direct reading is no longer current if this poll omits the sensor.
+    for state in states.values():
+        if state.sensor_source == "sensor":
+            state.sensor_source = "stale"
     readings = []
     for event in events:
         code = event_code(event)
@@ -162,10 +169,14 @@ def update_door_states(states, events, doors, observed_at, auto_reset_doors=froz
             readings.extend((timestamp, code, door_id, name) for door_id, name in event_doors(event) if door_id)
 
     # API snapshots are newest first, including entries with equal timestamps.
-    for timestamp, code, door_id, name in sorted(reversed(readings), key=lambda row: row[0]):
+    readings.reverse()
+    readings.sort(key=lambda row: row[0])
+    for timestamp, code, door_id, name in readings:
         states.setdefault(door_id, GuardDoorState()).apply_event(timestamp, code, name, door_id in auto_reset_doors)
 
     for door_id, door in doors.items():
         status = sensor_status(door)
         if status:
-            states.setdefault(door_id, GuardDoorState()).set_sensor(status, observed_at, door_id in auto_reset_doors)
+            states.setdefault(door_id, GuardDoorState()).set_sensor(
+                status, observed_at, door_id in auto_reset_doors, source="sensor",
+            )

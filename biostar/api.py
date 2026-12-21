@@ -1,6 +1,7 @@
 import json
 import ssl
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_opener
@@ -17,6 +18,12 @@ class SessionExpired(BioStarError):
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def _response_message(body):
+    result = body.get("Response") if isinstance(body, dict) else None
+    message = result.get("message") if isinstance(result, dict) else None
+    return " ".join(message.split())[:240] if isinstance(message, str) else ""
 
 
 class BioStarClient:
@@ -48,6 +55,11 @@ class BioStarClient:
         self.opener = build_opener(NoRedirect(), HTTPSHandler(context=context))
         self.session = None
 
+    def _check_session(self, message, http_code=None):
+        if self.session and (http_code == 401 or "login required" in message.lower()
+                             or "session expired" in message.lower()):
+            raise SessionExpired("Sesija beigusies. Pieslēdzies vēlreiz.") from None
+
     def _request(self, path, payload=None):
         headers = {"Accept": "application/json"}
         data = None
@@ -66,18 +78,13 @@ class BioStarClient:
             code = exc.code
             detail = ""
             try:
-                if code == 400:
-                    body = json.loads(exc.read(4096))
-                    result = body.get("Response") if isinstance(body, dict) else None
-                    message = result.get("message") if isinstance(result, dict) else None
-                    if isinstance(message, str):
-                        detail = " ".join(message.split())[:240]
-            except (OSError, ValueError):
+                if code != 401:
+                    detail = _response_message(json.loads(exc.read(4096)))
+            except (HTTPException, OSError, ValueError):
                 pass
             finally:
                 exc.close()
-            if code == 401 and self.session:
-                raise SessionExpired("Sesija beigusies. Pieslēdzies vēlreiz.") from None
+            self._check_session(detail, code)
             hints = {401: "Pārbaudi lietotājvārdu un paroli.", 403: "Pārbaudi konta tiesības.",
                      404: "Pārbaudi BioStar servera adresi un portu."}
             raise BioStarError(f"HTTP {code}. {detail or hints.get(code, 'Pieprasījums neizdevās.')}") from None
@@ -85,17 +92,23 @@ class BioStarClient:
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise BioStarError("HTTPS sertifikātu nevar pārbaudīt. Pārbaudi servera adresi vai izvēlies atbilstošo PEM sertifikātu.") from None
             raise BioStarError("Savienojums neizdevās. Pārbaudi servera adresi un tīklu.") from None
-        except (OSError, ValueError) as exc:
+        except (HTTPException, OSError, ValueError) as exc:
             raise BioStarError("Serveris neatbildēja laikā vai atgrieza nederīgu JSON.") from exc
 
         if not isinstance(body, dict):
             raise BioStarError("Nederīga BioStar API atbilde.")
-        result = body.get("Response")
-        if isinstance(result, dict) and str(result.get("code", 0)) != "0":
-            message = str(result.get("message") or "Pieprasījums neizdevās.")
-            if self.session and ("login required" in message.lower() or "session expired" in message.lower()):
-                raise SessionExpired("Sesija beigusies. Pieslēdzies vēlreiz.")
-            raise BioStarError(f"BioStar {result.get('code')} · {message[:240]}")
+        if "Response" in body:
+            result = body["Response"]
+            if not isinstance(result, dict):
+                raise BioStarError("Nederīga BioStar API atbilde (Response).")
+            status = str(result.get("status", "")).strip().lower()
+            if str(result.get("code", 0)) != "0" or status in ("fail", "failed", "error"):
+                message = _response_message(body) or "Pieprasījums neizdevās."
+                self._check_session(message)
+                code = f" {result['code']}" if "code" in result else ""
+                raise BioStarError(f"BioStar{code} · {message}")
+            if "code" not in result and status != "success":
+                raise BioStarError("BioStar neatgrieza pieprasījuma rezultātu.")
         return body, session
 
     def login(self, username, password):
@@ -117,14 +130,21 @@ class BioStarClient:
         raise BioStarError(f"Nederīga API atbilde ({key}).")
 
     def snapshot(self):
+        devices = self.list_devices()
         now = datetime.now(timezone.utc)
-        devices, _ = self._request("/api/devices")
         events, _ = self.search_events(now - timedelta(hours=24), now)
-        return self._rows(devices, "DeviceCollection"), events
+        return devices, events
+
+    def list_event_types(self):
+        body, _ = self._request("/api/event_types?setting_all=true")
+        return self._rows(body, "EventTypeCollection")
 
     def search_events(self, start, end, *, limit=200, offset=0, event_codes=()):
-        values = [value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-                  for value in (start, end)]
+        values = []
+        for value in (start, end):
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+            values.append(value.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"))
         conditions = [{"column": "datetime", "operator": 3, "values": values}]
         if event_codes:
             conditions.append({"column": "event_type_id", "operator": 2, "values": [str(code) for code in event_codes]})
@@ -139,22 +159,41 @@ class BioStarClient:
         has_more = bool(rows) and (offset + len(rows) < int(total) if total.isdecimal() else len(rows) == limit)
         return rows, has_more
 
-    def list_doors(self):
-        doors = []
+    def _list_collection(self, path, key):
+        limit = 200
+        items = []
         seen = set()
+        total = None
         while True:
-            body, _ = self._request(f"/api/doors?limit=200&offset={len(doors)}")
-            rows = self._rows(body, "DoorCollection")
-            page_ids = {str(row["id"]) for row in rows if "id" in row}
-            if seen & page_ids:
-                raise BioStarError("BioStar atkārtoti atgrieza tās pašas durvis.")
-            seen.update(page_ids)
-            doors.extend(rows)
-            total = str(body["DoorCollection"].get("total", ""))
-            if not rows or (total.isdecimal() and len(doors) >= int(total)):
-                return doors
-            if not total.isdecimal() and len(rows) < 200:
-                return doors
+            body, _ = self._request(f"{path}?limit={limit}&offset={len(items)}")
+            rows = self._rows(body, key)
+            for row in rows:
+                value = row.get("id")
+                item_id = str(value) if type(value) in (str, int) else ""
+                if key == "DoorCollection":
+                    self._door_path(item_id)
+                elif not item_id.strip():
+                    raise BioStarError(f"BioStar neatgrieza derīgu ID ({key}).")
+                if item_id in seen:
+                    raise BioStarError(f"BioStar atkārtoti atgrieza to pašu ID ({key}).")
+                seen.add(item_id)
+            items.extend(rows)
+            reported = str(body[key].get("total", ""))
+            if reported.isdecimal():
+                total = int(reported)
+            if total is not None:
+                if len(items) >= total:
+                    return items
+                if not rows:
+                    raise BioStarError(f"BioStar atgrieza nepilnīgu sarakstu ({key}).")
+            elif len(rows) < limit:
+                return items
+
+    def list_devices(self):
+        return self._list_collection("/api/devices", "DeviceCollection")
+
+    def list_doors(self):
+        return self._list_collection("/api/doors", "DoorCollection")
 
     @staticmethod
     def _door_path(door_id):
@@ -172,8 +211,16 @@ class BioStarClient:
     def door_command(self, door_id, command):
         path = self._door_path(door_id)
         if command == "unlock":
-            self._request("/api/doors/open", {"DoorCollection": {"rows": [{"id": door_id}]}})
-            return
-        if command not in ("lock", "clear_alarm"):
+            body, _ = self._request("/api/doors/open", {"DoorCollection": {"rows": [{"id": door_id}]}})
+        elif command in ("lock", "clear_alarm"):
+            body, _ = self._request(f"{path}/{command}", {})
+        else:
             raise BioStarError("Neatbalstīta durvju komanda.")
-        self._request(f"{path}/{command}", {})
+        # A collection command can carry a separate result for the addressed door.
+        if "DoorResponse" in body:
+            rows = self._rows(body, "DoorResponse")
+            matches = [row for row in rows if str(row.get("id")) == door_id]
+            if len(matches) != 1 or str(matches[0].get("code")) != "0":
+                raise BioStarError(f"BioStar neapstiprināja komandu durvīm ID {door_id}.")
+        elif "Response" not in body:
+            raise BioStarError("BioStar neapstiprināja durvju komandu.")
