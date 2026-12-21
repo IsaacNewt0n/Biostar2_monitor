@@ -46,6 +46,9 @@ class GuardSelection(QDialog):
         self.siren_output.setMaxLength(64)
         self.siren_output.setToolTip("Kontrolierī konfigurētās sirēnas izejas apzīmējums.")
         parameters.addRow("Sirēnas izeja", self.siren_output)
+        self.reset_on_close = QCheckBox("Atiestatīt trauksmi BioStar pēc aizvēršanas")
+        self.reset_on_close.setToolTip("Nosūta to pašu durvju komandu, ko poga «Atiestatīt trauksmi…».")
+        parameters.addRow(self.reset_on_close)
         self.notifications = {}
         for kind, label in ALARM_LABELS.items():
             checkbox = QCheckBox(label)
@@ -77,6 +80,7 @@ class GuardSelection(QDialog):
                 notifications=enabled,
                 siren_output=self.siren_output.text().strip(),
                 held_seconds=self.held_seconds.value(),
+                reset_on_close=self.reset_on_close.isChecked(),
             )
 
     def edit_parameters(self, item, previous=None):
@@ -86,7 +90,8 @@ class GuardSelection(QDialog):
         self.location.setText(settings.location)
         self.siren_output.setText(settings.siren_output)
         self.held_seconds.setValue(settings.held_seconds)
-        for field in (self.location, self.siren_output, self.held_seconds):
+        self.reset_on_close.setChecked(settings.reset_on_close)
+        for field in (self.location, self.siren_output, self.held_seconds, self.reset_on_close):
             field.setEnabled(item is not None)
         for kind, box in self.notifications.items():
             box.setChecked(kind in settings.notifications)
