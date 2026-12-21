@@ -17,7 +17,7 @@ py -m venv .venv
 3. Ievadi BioStar konta lietotājvārdu un paroli. Kontam vajadzīgas ierīču un notikumu skatīšanas tiesības.
 4. Ja servera sertifikātu izdevis uzņēmuma iekšējais CA, izvēlies uzticamu CA ķēdi PEM formātā. Adresei jāsakrīt ar sertifikātā norādīto. Lai atiestatītu izvēli, atkārtoti atver sertifikāta dialogu un atcel to.
 
-Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē līdz 200 jaunākajiem notikumiem no pēdējām 24 stundām, rāda laiku datora laika joslā un saglabā BioStar notikuma kodu. Kamēr savienojums ir aktīvs, dati atjaunojas ik pēc 30 sekundēm. Poga **Atvienot** iztīra vietējo sesiju un pārskatu.
+Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē līdz 200 jaunākajiem notikumiem no pēdējām 24 stundām, rāda laiku datora laika joslā un saglabā BioStar notikuma kodu. Kamēr savienojums ir aktīvs, Monitor pieprasa jaunus datus ik pēc 5 sekundēm. Poga **Atvienot** iztīra vietējo sesiju un pārskatu.
 
 ## Savienojuma tests bez sertifikāta pārbaudes
 
@@ -45,23 +45,33 @@ Komandu veikšanai BioStar kontam vajag attiecīgās durvju vadības tiesības. 
 
 ## Apsardzes pārskats
 
-Ar pogu **Apsardze…** atver atsevišķu logu. Tajā redzamas izvēlētās durvis un pēdējais zināmais sensora stāvoklis. Ja atvēršanas vai aizvēršanas notikumu nav, redzams **Nav datu**.
+Ar pogu **Apsardze…** atver atsevišķu logu. Tajā redzamas izvēlētās durvis un pēdējais zināmais sensora stāvoklis. Monitor izmanto durvju saraksta `sensor_status`, ja BioStar atgriež atpazītu vērtību, un citādi rāda pēdējo saņemto atvēršanas vai aizvēršanas notikumu. Durvīm bez sensora datiem redzams **Nav datu**.
 
-Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugāmās durvis. Iezīmējot rindu, vari norādīt atrašanās vietu un izvēlēties paziņojumu veidus. Nospied **Lietot**, lai apstiprinātu. Iestatījumi ir spēkā līdz atvienošanās brīdim.
+Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugāmās durvis. Iezīmējot rindu, vari norādīt atrašanās vietu, izvēlēties paziņojumu veidus un iestatīt **Atvērtu durvju aizturi** no 30 līdz 60 sekundēm. Noklusējums ir 45 sekundes. Nospied **Lietot**, lai apstiprinātu. Iestatījumi ir spēkā līdz atvienošanās brīdim.
 
-Katrai durvij laukā **Sirēnas izeja** vari norādīt kontrolierī konfigurēto izeju, piemēram, `OUT1` vai `DM-20 / OUT1`. Monitor rāda šo apzīmējumu tabulā un trauksmes paziņojumā. Fiziskās izejas piesaisti un darbību konfigurē BioStar kontrolierī.
+Katrai durvij var mainīt **Sirēnas izeja** vērtību. Noklusējums ir `OUT1`. Monitor rāda šo apzīmējumu tabulā un trauksmes paziņojumā. Fiziskās izejas piesaisti, darbību un aizturi iestata BioStar.
+
+Monitor sāk atskaiti no atvēršanas notikuma laika vai no brīža, kad pirmoreiz konstatē atvērtu sensoru bez atvēršanas notikuma. Kolonnā **Taimeris** redzamas atlikušās sekundes un iestatītā aizture. Ja durvis termiņā paliek atvērtas, Monitor pievieno trauksmi **Pārāk ilgi atvērtas**. Ja BioStar par šīm pašām durvīm jau ziņojis par ilgstošu atvēršanu, Monitor rāda vienu šāda veida trauksmi. **Neatļauta atvēršana** parādās, kad Monitor saņem attiecīgo BioStar notikumu.
 
 Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
 
 Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā. Vietējās sirēnas izslēgšanu vada kontroliera iestatījumi.
 
-Lai manuāli atiestatītu trauksmi, izvēlies vienu durvju rindu apsardzes logā un nospied **Atiestatīt trauksmi…**. Pēc apstiprināšanas Monitor nosūta BioStar durvju trauksmes atiestatīšanas komandu un atjauno notikumus. Fiziskās sirēnas darbība ir atkarīga no BioStar un kontroliera konfigurācijas.
+Lai manuāli atiestatītu trauksmi, izvēlies vienu durvju rindu apsardzes logā un nospied **Atiestatīt trauksmi…**. Kad BioStar pieņem komandu, Monitor noņem šo durvju aktīvās trauksmes un atjauno notikumus. Pēc atiestatīšanas automātiskais Monitor taimeris sāks jaunu atskaiti nākamajā atvēršanas reizē. Fiziskās sirēnas darbība ir atkarīga no BioStar un kontroliera konfigurācijas.
 
-Demonstrācijā redzami abi trauksmju veidi un vienas aizvērtas durvis. Reālajā sistēmā trauksmes notikumu kodi un durvju ID jāpārbauda uz vienas testa durvīm. Pārskats balstās uz līdz 200 jaunākajiem notikumiem 24 stundu laikā un atjaunojas ik pēc 30 sekundēm. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
+Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt**, lai pārbaudītu atskaiti. Nospied **Aizvērt** pirms termiņa, lai pārbaudītu atskaites atcelšanu, vai pēc termiņa, lai pārbaudītu trauksmes noņemšanu. **Atvērt piespiedu kārtā** rada tūlītēju simulētu BioStar trauksmes notikumu. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
 
-Iestati 30–60 sekunžu aizturi un vietējās sirēnas vadību BioStar un durvju kontrolierī. Pārbaudi, ka aizture sākas pēc faktiskas atvēršanas un vietējā sirēna izslēdzas pēc pilnīgas aizvēršanas. Monitor ir papildu apsardzes ekrāns.
+### Fiziskā sirēna BioStar 2.9.10
+
+1. BioStar durvju konfigurācijā piesaisti fizisko durvju sensoru. Sadaļā **Alarm** pievieno darbības **Forced Open** un **Held Open** un iestati **Held Open Time**. Izmanto to pašu aizturi kā Monitor, ja abiem jābrīdina pēc viena sliekšņa.
+2. Katrai darbībai izvēlies DM‑20 vai CS‑40, pie kura pieslēgta sirēnas vadības izeja. Ja vadība pieejama pie **Relay**, pārbaudi sarakstā attiecīgo **Output 1**. Suprema ierīču SDK DM‑20 un CS‑40 izejas vada ar **Relay** darbību. Abu ierīču SDK kartējumā ražotāja numurētajai **OUTPUT 1** spailei atbilst `relayIndex = 5`. **Relay 1** apzīmē citu spaili. Ja Rosslare AY‑12K pieslēgts kā Wiegand lasītājs, identificē to durvju konfigurācijā kā lasītāju.
+3. Iestati darbības apturēšanas nosacījumu **Door Closed**, ja tas pieejams izvēlētajai darbībai, un pārbaudi uz testa durvīm piespiedu atvēršanu, aiztures pārsniegšanu, aizvēršanu un manuālo atiestatīšanu.
+
+`BS2_RunAction` ir Suprema ierīču SDK funkcija. Monitor izmanto BioStar 2 Local API, kura dokumentācijā šim risinājumam nav apstiprināta tieša `OUT1` pārslēgšanas komanda. Automātiskā trauksmes noņemšana notiek Monitor, un kontroliera konfigurācija vada fizisko sirēnu. Konkrētā 2.9.10 servera portu izvēlni, sensora statusa formātu un sirēnas darbību pārbauda ar pieslēgtām iekārtām.
 
 [Suprema notikumu kodu dokumentācija](https://docs.supremainc.com/en/developer/biostar_sdk/log_management_api/)
+
+[Suprema BioStar 2.9.10 durvju trauksmju piemērs](https://github.com/supremainc/biostar2-docs/blob/main/i18n/en/docusaurus-plugin-content-docs/current/update/2910/how-to-use-cs20.mdx#L421-L432) · [DM‑20 un CS‑40 izeju kartējums un apturēšanas nosacījumi](https://docs.supremainc.com/en/developer/biostar_sdk/configuration_api/#bs2action) · [BS2_RunAction](https://docs.supremainc.com/en/developer/biostar_sdk/bs2_runaction/)
 
 ## Faili
 
