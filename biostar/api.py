@@ -118,16 +118,26 @@ class BioStarClient:
 
     def snapshot(self):
         now = datetime.now(timezone.utc)
-        window = (now - timedelta(hours=24), now)
-        values = [value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-                  for value in window]
         devices, _ = self._request("/api/devices")
+        events, _ = self.search_events(now - timedelta(hours=24), now)
+        return self._rows(devices, "DeviceCollection"), events
+
+    def search_events(self, start, end, *, limit=200, offset=0, event_codes=()):
+        values = [value.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+                  for value in (start, end)]
+        conditions = [{"column": "datetime", "operator": 3, "values": values}]
+        if event_codes:
+            conditions.append({"column": "event_type_id", "operator": 2, "values": [str(code) for code in event_codes]})
         events, _ = self._request("/api/events/search", {"Query": {
-            "limit": 200,
-            "conditions": [{"column": "datetime", "operator": 3, "values": values}],
+            "limit": limit,
+            "offset": offset,
+            "conditions": conditions,
             "orders": [{"column": "datetime", "descending": True}],
         }})
-        return self._rows(devices, "DeviceCollection"), self._rows(events, "EventCollection")
+        rows = self._rows(events, "EventCollection")
+        total = str(events["EventCollection"].get("total", ""))
+        has_more = bool(rows) and (offset + len(rows) < int(total) if total.isdecimal() else len(rows) == limit)
+        return rows, has_more
 
     def list_doors(self):
         doors = []

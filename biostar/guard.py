@@ -17,6 +17,10 @@ SENSOR_LABELS = {"open": "Atvērtas", "closed": "Aizvērtas"}
 MIN_HELD_SECONDS = 30
 MAX_HELD_SECONDS = 60
 MAX_AUTO_RESET_ATTEMPTS = 3
+FORCED_EVENT_LABELS = {
+    FORCED: ALARM_LABELS[FORCED],
+    FORCED_ALARM: "Neatļautas atvēršanas trauksme",
+}
 
 
 @dataclass(frozen=True)
@@ -31,6 +35,57 @@ class GuardDoorSettings:
 def sensor_status(door):
     value = str(door.get("sensor_status")).strip().lower()
     return value if value in SENSOR_LABELS else None
+
+
+def event_code(event):
+    event_type = event.get("event_type_id")
+    value = event_type.get("code") if isinstance(event_type, dict) else event_type
+    try:
+        return int(str(value), 16 if str(value).lower().startswith("0x") else 10)
+    except ValueError:
+        return None
+
+
+def event_timestamp(event):
+    try:
+        timestamp = datetime.fromisoformat(str(event.get("datetime")).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=timezone.utc)
+
+
+def event_doors(event):
+    references = event.get("door_id") or event.get("door_id_list")
+    for door in references if isinstance(references, list) else [references]:
+        value = door.get("id") if isinstance(door, dict) else door
+        door_id = str(value).strip() if type(value) in (str, int) else ""
+        name = door.get("name") if isinstance(door, dict) else None
+        if door_id or name:
+            yield door_id, str(name or "")
+
+
+@dataclass(frozen=True)
+class ForcedDoorEvent:
+    timestamp: datetime
+    door_id: str
+    door_name: str
+    code: int
+    identity: tuple[str, str, str]
+
+
+def forced_door_events(events):
+    for event in events:
+        code = event_code(event)
+        if code not in FORCED_EVENT_LABELS:
+            continue
+        timestamp = event_timestamp(event)
+        if timestamp is None:
+            continue
+        device = event.get("device_id")
+        device_id = device.get("id") if isinstance(device, dict) else device
+        identity = str(event.get("id") or ""), str(device_id or ""), str(event.get("index") or "")
+        for door_id, name in list(event_doors(event)) or [("", "")]:
+            yield ForcedDoorEvent(timestamp, door_id, name, code, identity)
 
 
 @dataclass
@@ -99,24 +154,12 @@ class GuardDoorState:
 def update_door_states(states, events, doors, observed_at, auto_reset_doors=frozenset()):
     readings = []
     for event in events:
-        event_type = event.get("event_type_id")
-        code = event_type.get("code") if isinstance(event_type, dict) else event_type
-        try:
-            code = int(str(code), 16 if str(code).lower().startswith("0x") else 10)
-            timestamp = datetime.fromisoformat(str(event.get("datetime")).replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            continue
+        code = event_code(event)
         if code not in (OPENED, CLOSED) and code not in ALARM_START and code not in ALARM_CLEAR:
             continue
-        if timestamp.tzinfo is None:
-            timestamp = timestamp.replace(tzinfo=timezone.utc)
-        event_doors = event.get("door_id")
-        for door in event_doors if isinstance(event_doors, list) else [event_doors]:
-            door_id = door.get("id") if isinstance(door, dict) else door
-            if type(door_id) not in (int, str) or not str(door_id).strip():
-                continue
-            name = door.get("name") if isinstance(door, dict) else None
-            readings.append((timestamp, code, str(door_id), name))
+        timestamp = event_timestamp(event)
+        if timestamp is not None:
+            readings.extend((timestamp, code, door_id, name) for door_id, name in event_doors(event) if door_id)
 
     # API snapshots are newest first, including entries with equal timestamps.
     for timestamp, code, door_id, name in sorted(reversed(readings), key=lambda row: row[0]):

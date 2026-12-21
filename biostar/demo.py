@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from .guard import CLOSED, FORCED, FORCED_CLEAR, HELD, HELD_CLEAR, OPENED
+from .guard import CLOSED, FORCED, FORCED_ALARM, FORCED_CLEAR, HELD, HELD_CLEAR, OPENED, event_code, event_timestamp
 
 
 class DemoClient:
@@ -13,6 +13,8 @@ class DemoClient:
         self.started = datetime.now(timezone.utc)
         self.door_events = []
         for seconds, door_id, code in (
+            (16 * 86400 + 4, "3", FORCED), (16 * 86400, "3", CLOSED),
+            (2 * 86400 + 7, "2", FORCED_ALARM), (2 * 86400, "2", CLOSED),
             (80, "3", CLOSED), (65, "2", OPENED), (20, "2", HELD),
             (11, "1", OPENED), (10, "1", FORCED),
         ):
@@ -53,11 +55,19 @@ class DemoClient:
             self.record_door_event(door_id, FORCED, now)
 
     def snapshot(self):
-        devices = [
+        now = datetime.now(timezone.utc)
+        events, _ = self.search_events(now - timedelta(days=1), now)
+        return self.devices(), events
+
+    @staticmethod
+    def devices():
+        return [
             {"id": "11001", "name": "CoreStation • Galvenā ieeja", "status": "1"},
             {"id": "11002", "name": "BioEntry • Darbnīca", "status": "1"},
             {"id": "11003", "name": "FaceStation • Noliktava", "status": "0"},
         ]
+    def search_events(self, start, end, *, limit=200, offset=0, event_codes=()):
+        devices = self.devices()
         events = [
             {
                 "datetime": (self.started - timedelta(minutes=3 + offset * 11)).isoformat(),
@@ -70,4 +80,10 @@ class DemoClient:
             for offset in range(12)
         ]
         events.extend(reversed(self.door_events))
-        return devices, sorted(events, key=lambda event: event["datetime"], reverse=True)[:200]
+        matching = [
+            event for event in events
+            if (not event_codes or event_code(event) in event_codes)
+            and start <= event_timestamp(event) <= end
+        ]
+        matching.sort(key=lambda event: event["datetime"], reverse=True)
+        return matching[offset:offset + limit], offset + limit < len(matching)
