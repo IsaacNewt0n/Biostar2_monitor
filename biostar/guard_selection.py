@@ -1,11 +1,11 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QPushButton, QVBoxLayout,
+    QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout,
 )
 
 
-from .guard import ALARM_LABELS, GuardDoorSettings
+from .guard import ALARM_LABELS, MAX_HELD_SECONDS, MIN_HELD_SECONDS, GuardDoorSettings
 
 
 class GuardSelection(QDialog):
@@ -37,7 +37,12 @@ class GuardSelection(QDialog):
         self.location = QLineEdit(placeholderText="Korpuss, stāvs vai telpa")
         self.location.setMaxLength(120)
         parameters.addRow("Atrašanās vieta", self.location)
-        self.siren_output = QLineEdit(placeholderText="OUT1 vai, piemēram, DM-20 / OUT1")
+        self.held_seconds = QSpinBox()
+        self.held_seconds.setRange(MIN_HELD_SECONDS, MAX_HELD_SECONDS)
+        self.held_seconds.setSuffix(" s")
+        self.held_seconds.setToolTip("Monitor aizture no durvju atvēršanas līdz brīdinājumam.")
+        parameters.addRow("Atvērtu durvju aizture", self.held_seconds)
+        self.siren_output = QLineEdit(placeholderText="Piemēram, DM-20 / OUT1")
         self.siren_output.setMaxLength(64)
         self.siren_output.setToolTip("Kontrolierī konfigurētās sirēnas izejas apzīmējums.")
         parameters.addRow("Sirēnas izeja", self.siren_output)
@@ -71,6 +76,7 @@ class GuardSelection(QDialog):
                 location=self.location.text().strip(),
                 notifications=enabled,
                 siren_output=self.siren_output.text().strip(),
+                held_seconds=self.held_seconds.value(),
             )
 
     def edit_parameters(self, item, previous=None):
@@ -79,8 +85,9 @@ class GuardSelection(QDialog):
         settings = self.settings.get(self.editing_door, GuardDoorSettings())
         self.location.setText(settings.location)
         self.siren_output.setText(settings.siren_output)
-        self.siren_output.setEnabled(item is not None)
-        self.location.setEnabled(item is not None)
+        self.held_seconds.setValue(settings.held_seconds)
+        for field in (self.location, self.siren_output, self.held_seconds):
+            field.setEnabled(item is not None)
         for kind, box in self.notifications.items():
             box.setChecked(kind in settings.notifications)
             box.setEnabled(item is not None)

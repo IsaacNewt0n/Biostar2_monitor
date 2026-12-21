@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
 )
 
 from .demo import DemoClient
+from .guard import SENSOR_LABELS, sensor_status
 from .jobs import Job
 
 
@@ -125,9 +126,8 @@ class DoorDialog(QDialog):
             self.start_job(lambda: self.client.door(door_id), self.show_sensor)
 
     def show_sensor(self, door):
-        value = door.get("sensor_status")
-        label = {"open": "Atvērtas", "closed": "Aizvērtas"}.get(str(value).strip().lower())
-        self.sensor.setText(f"Durvju sensors: {label or 'nav datu'}")
+        label = SENSOR_LABELS.get(sensor_status(door), "nav datu")
+        self.sensor.setText(f"Durvju sensors: {label}")
 
     def send_command(self, command):
         item = self.list.currentItem()
