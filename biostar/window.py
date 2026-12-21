@@ -15,6 +15,7 @@ from .doors import DoorDialog
 from .guard import (
     ALARM_LABELS, CLOSED, FORCED, HELD, OPENED, SENSOR_LABELS, GuardDoorSettings, update_door_states,
 )
+from .guard_history import GuardHistory
 from .guard_selection import GuardSelection
 from .jobs import Job
 
@@ -121,6 +122,7 @@ class MonitorWindow(QMainWindow):
         self.guard_window = QDialog(self)
         self.guard_window.setWindowTitle("BioStar 2 Monitor · Apsardze")
         self.guard_window.resize(1090, 590)
+        self.guard_history = GuardHistory(self.guard_window)
         guard_layout = QVBoxLayout(self.guard_window)
         guard_layout.setContentsMargins(14, 14, 14, 14)
         guard_layout.setSpacing(10)
@@ -128,9 +130,12 @@ class MonitorWindow(QMainWindow):
         guard_header.addWidget(self.label("Durvju uzraudzība", "guardTitle"), 1)
         self.guard_select = QPushButton("Izvēlēties durvis…", objectName="guardSelect")
         self.guard_select.clicked.connect(self.open_guard_selection)
+        self.guard_history_button = QPushButton("Neatļautas atvēršanas vēsture…")
+        self.guard_history_button.clicked.connect(self.open_guard_history)
         self.guard_sound = QCheckBox("Trauksmes skaņa")
         self.guard_sound.setChecked(True)
         guard_header.addWidget(self.guard_sound)
+        guard_header.addWidget(self.guard_history_button)
         guard_header.addWidget(self.guard_select)
         guard_layout.addLayout(guard_header)
         summary = QHBoxLayout()
@@ -374,12 +379,14 @@ class MonitorWindow(QMainWindow):
         self.refresh.setEnabled(not busy and self.client is not None)
         self.doors_button.setEnabled(not busy and self.client is not None)
         self.guard_select.setEnabled(not busy and self.client is not None)
+        self.guard_history_button.setEnabled(self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
         self.progress.setVisible(busy)
         self.update_guard_reset()
 
     def reset(self):
         self.client = None
+        self.guard_history.clear_session()
         self.timer.stop()
         self.guard_timer.stop()
         self.events.setRowCount(0)
@@ -541,6 +548,10 @@ class MonitorWindow(QMainWindow):
         self.guard_window.showNormal()
         self.guard_window.raise_()
         self.guard_window.activateWindow()
+
+    def open_guard_history(self):
+        if self.client is not None:
+            self.guard_history.show_history(self.client, self.guard_names())
 
     def dismiss_guard_notice(self):
         self.guard_notices.clear()

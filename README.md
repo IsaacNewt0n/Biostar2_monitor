@@ -47,6 +47,8 @@ Komandu veikšanai BioStar kontam vajag attiecīgās durvju vadības tiesības. 
 
 Ar pogu **Apsardze…** atver atsevišķu logu. Tajā redzamas izvēlētās durvis un pēdējais zināmais sensora stāvoklis. Monitor izmanto durvju saraksta `sensor_status`, ja BioStar atgriež atpazītu vērtību, un citādi rāda pēdējo saņemto atvēršanas vai aizvēršanas notikumu. Durvīm bez sensora datiem redzams **Nav datu**.
 
+Ar **Neatļautas atvēršanas vēsture…** atver BioStar notikumu vēsturi par pēdējām 24 stundām, 7 vai 30 dienām. Tabulā redzams vietējais laiks, durvis, durvju ID un notikuma veids. Tajā saglabājas BioStar reģistrētie neatļautas atvēršanas un tās trauksmes ieraksti arī pēc durvju aizvēršanas vai trauksmes atiestatīšanas. Ar **Atjaunot** ielādē jaunākos notikumus. Ar **Ielādēt vēl** apskati vecākus ierakstus izvēlētajā periodā. Meklēšana pēc durvju nosaukuma vai ID darbojas ielādētajos ierakstos.
+
 Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugāmās durvis. Iezīmējot rindu, vari norādīt atrašanās vietu, izvēlēties paziņojumu veidus un iestatīt **Atvērtu durvju aizturi** no 30 līdz 60 sekundēm. Noklusējums ir 45 sekundes. Nospied **Lietot**, lai apstiprinātu. Iestatījumi ir spēkā līdz atvienošanās brīdim.
 
 Katrai durvij var mainīt **Sirēnas izeja** vērtību. Noklusējums ir `OUT1`. Monitor rāda šo apzīmējumu tabulā un trauksmes paziņojumā. Fiziskās izejas piesaisti, darbību un aizturi iestata BioStar.
