@@ -40,6 +40,7 @@ class DemoClient:
         self.door_events.append({
             "datetime": timestamp.isoformat(),
             "door_id": {"id": door_id, "name": self.doors[door_id]["name"]},
+            "device_id": self.devices()[int(door_id) - 1],
             "event_type_id": {"code": str(code)},
         })
 
@@ -59,13 +60,20 @@ class DemoClient:
         events, _ = self.search_events(now - timedelta(days=1), now)
         return self.devices(), events
 
+    def list_devices(self):
+        return self.devices()
+
+    def list_event_types(self):
+        return []
+
     @staticmethod
     def devices():
         return [
-            {"id": "11001", "name": "CoreStation • Galvenā ieeja", "status": "1"},
-            {"id": "11002", "name": "BioEntry • Darbnīca", "status": "1"},
-            {"id": "11003", "name": "FaceStation • Noliktava", "status": "0"},
+            {"id": "11001", "name": "CS-40 · Galvenā ieeja", "status": "1"},
+            {"id": "11002", "name": "DM-20 · Darbnīca", "status": "1"},
+            {"id": "11003", "name": "DM-20 · Noliktava", "status": "0"},
         ]
+
     def search_events(self, start, end, *, limit=200, offset=0, event_codes=()):
         devices = self.devices()
         events = [
@@ -74,8 +82,8 @@ class DemoClient:
                 "user_id": {"name": f"Demo lietotājs {offset // 2 + 1}"},
                 "card_id": f"00042{offset:03d}" if offset % 3 != 2 else None,
                 "device_id": devices[offset % 2],
-                "door_id": [{"name": ("Galvenā ieeja", "Darbnīca")[offset % 2]}],
-                "event_type_id": {"code": "20736"},
+                "door_id": [{"id": str(offset % 2 + 1), "name": ("Galvenā ieeja", "Darbnīca")[offset % 2]}],
+                "event_type_id": {"code": "4102"},
             }
             for offset in range(12)
         ]

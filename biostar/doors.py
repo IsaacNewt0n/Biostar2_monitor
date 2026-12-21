@@ -1,12 +1,13 @@
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+    QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
     QMessageBox, QPushButton, QVBoxLayout,
 )
 
 from .demo import DemoClient
 from .guard import SENSOR_LABELS, sensor_status
 from .jobs import Job
+from .widgets import heading, search_box
 
 
 ACTIONS = {
@@ -23,11 +24,17 @@ class DoorDialog(QDialog):
         self.pool = pool
         self.job = None
         self.expired = False
+        self.monitor_busy = False
         self.doors = []
         self.setWindowTitle("Durvju vadība")
-        self.resize(540, 440)
+        self.resize(570, 525)
         layout = QVBoxLayout(self)
-        self.filter = QLineEdit(placeholderText="Durvju ID vai nosaukums")
+        layout.setContentsMargins(18, 18, 18, 16)
+        layout.setSpacing(10)
+        head = QHBoxLayout()
+        heading(head, "Durvju vadība", symbol="door")
+        layout.addLayout(head)
+        self.filter = search_box("Durvju ID vai nosaukums")
         self.filter.textChanged.connect(self.filter_doors)
         layout.addWidget(self.filter)
         self.list = QListWidget()
@@ -79,16 +86,27 @@ class DoorDialog(QDialog):
         self.update_buttons()
         self.update_sensor()
 
+    def end_session(self):
+        self.expired = True
+        self.timer.stop()
+        for prompt in self.findChildren(QMessageBox):
+            prompt.reject()
+        self.reject()
+
+    def set_monitor_busy(self, busy):
+        self.monitor_busy = busy
+        self.update_buttons()
+
     def update_buttons(self):
-        available = self.job is None
+        available = self.job is None and not self.monitor_busy and not self.expired
         self.refresh.setEnabled(available)
-        self.filter.setEnabled(available)
-        self.list.setEnabled(available)
+        self.filter.setEnabled(self.job is None)
+        self.list.setEnabled(self.job is None)
         for button in self.actions.values():
             button.setEnabled(available and self.selected_id() is not None)
 
     def start_job(self, action, callback):
-        if self.job is not None:
+        if self.job is not None or self.monitor_busy or self.expired:
             return
         self.job = Job(action)
         self.job.signals.done.connect(lambda result: self.completed(callback, result))
@@ -131,7 +149,7 @@ class DoorDialog(QDialog):
 
     def send_command(self, command):
         item = self.list.currentItem()
-        if item is None or self.job is not None:
+        if item is None or self.job is not None or self.monitor_busy or self.expired:
             return
         door_id = self.selected_id()
         self.timer.stop()
@@ -142,10 +160,16 @@ class DoorDialog(QDialog):
                 QMessageBox.StandardButton.No,
             ) != QMessageBox.StandardButton.Yes:
                 return
+            if self.expired:
+                return
+            if self.monitor_busy:
+                self.message.setText("Notiek datu atjaunošana. Komanda nav nosūtīta, mēģini vēlreiz.")
+                return
             self.message.setText("Nosūta durvju komandu…")
             self.start_job(lambda: self.client.door_command(door_id, command), self.command_completed)
         finally:
-            self.timer.start()
+            if not self.expired:
+                self.timer.start()
 
     def command_completed(self, _):
         self.message.setText("Komanda pieņemta.")

@@ -2,12 +2,13 @@ from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QThreadPool, Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget,
+    QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QTableWidget,
     QTableWidgetItem, QVBoxLayout,
 )
 
 from .guard import FORCED_EVENT_LABELS, forced_door_events
 from .jobs import Job
+from .widgets import button, heading, search_box
 
 
 PAGE_SIZE = 200
@@ -17,7 +18,7 @@ class GuardHistory(QDialog):
     def __init__(self, parent):
         super().__init__(parent)
         self.setWindowTitle("Apsardze · Neatļautas atvēršanas vēsture")
-        self.resize(860, 500)
+        self.resize(900, 520)
         self.client = None
         self.job_client = None
         self.job = None
@@ -32,6 +33,11 @@ class GuardHistory(QDialog):
         self.error = ""
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 16)
+        layout.setSpacing(12)
+        head = QHBoxLayout()
+        heading(head, "Neatļautas atvēršanas vēsture", subtitle="BIOSTAR 2   /   APSARDZE", symbol="history")
+        layout.addLayout(head)
         filters = QHBoxLayout()
         self.period = QComboBox()
         for label, days in (("Pēdējās 24 stundas", 1), ("Pēdējās 7 dienas", 7), ("Pēdējās 30 dienas", 30)):
@@ -40,11 +46,10 @@ class GuardHistory(QDialog):
         self.period.setAccessibleName("Vēstures periods")
         self.period.currentIndexChanged.connect(self.reload)
         filters.addWidget(self.period)
-        self.search = QLineEdit(placeholderText="Meklē ielādētos ierakstos pēc durvju nosaukuma vai ID")
+        self.search = search_box("Meklē durvis vai ID ielādētajos ierakstos…")
         self.search.textChanged.connect(self.render)
         filters.addWidget(self.search, 1)
-        self.refresh = QPushButton("Atjaunot")
-        self.refresh.clicked.connect(self.reload)
+        self.refresh = button("Atjaunot", "refresh", self.reload, primary=True)
         filters.addWidget(self.refresh)
         layout.addLayout(filters)
 
@@ -55,11 +60,13 @@ class GuardHistory(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.verticalHeader().hide()
-        self.table.verticalHeader().setDefaultSectionSize(34)
+        self.table.verticalHeader().setDefaultSectionSize(43)
+        self.table.setWordWrap(False)
+        self.table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setColumnWidth(0, 170)
         self.table.setColumnWidth(1, 200)
-        self.table.setColumnWidth(2, 86)
+        self.table.setColumnWidth(2, 102)
         layout.addWidget(self.table, 1)
 
         footer = QHBoxLayout()

@@ -19,6 +19,14 @@ py -m venv .venv
 
 Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē līdz 200 jaunākajiem notikumiem no pēdējām 24 stundām, rāda laiku datora laika joslā un saglabā BioStar notikuma kodu. Kamēr savienojums ir aktīvs, Monitor pieprasa jaunus datus ik pēc 5 sekundēm. Poga **Atvienot** iztīra vietējo sesiju un pārskatu.
 
+## Piekļuves pārskats
+
+Pēc pieslēgšanās forma pazūd. Augšā redzams ierīču skaits, tiešsaistē esošās ierīces, ielādēto notikumu skaits un uzraugāmo durvju aktīvās trauksmes. Vienām durvīm vienlaikus var būt divas trauksmes. Poga **Apsardze…** atver durvju pārskatu.
+
+- Cilnē **Notikumu žurnāls** meklē pēc lietotāja, kartes ID, ierīces, durvīm, nosaukuma vai koda. Filtrs **Durvju trauksmes** rāda piespiedu un ilgstošas atvēršanas notikumus ielādētajās rindās. Piekļuves atteikums ir atsevišķs autentifikācijas notikums.
+- Cilnē **Ierīces** meklē pēc nosaukuma, ID vai statusa. Ierīču un durvju sarakstus Monitor pieprasa pa lapām. Ja serveris atkārto ID vai priekšlaicīgi pārtrauc sarakstu, Monitor brīdina par kļūdu.
+- **Daļēji dati** nozīmē, ka vismaz viens saraksts nav atjaunots. Iepriekš ielādētās rindas paliek redzamas. Novieto kursoru virs paziņojuma loga apakšā, lai lasītu kļūdas. Ierīču saraksta kļūme neaptur notikumu apstrādi. Ja nav atjaunots žurnāls, Monitor saglabā pēdējās trauksmes un līdz nākamajai veiksmīgai ielādei aptur taimeru pārbaudi un automātisko atiestatīšanu.
+
 ## Savienojuma tests bez sertifikāta pārbaudes
 
 Atver lietotni kā parasti. Pieslēgšanās panelī atzīmē **Tests bez sertifikāta pārbaudes**, ievadi testa servera HTTPS adresi un spied **Pieslēgties**.
@@ -29,7 +37,7 @@ Atver lietotni kā parasti. Pieslēgšanās panelī atzīmē **Tests bez sertifi
 
 Kolonnā **Kartes ID** redzama vērtība no konkrētā notikuma, ja serveris atgriež `card_id`. Programma saglabā kartes numura sākuma nulles, ja API to atgriež kā tekstu. Simbols **—** nozīmē, ka notikumā kartes ID nav pieejams. No lietotāja piesaistīto karšu saraksta vien nevar noteikt, kura karte tika izmantota. Suprema ierīču SDK dokumentācijā norādīts, ka veiksmīgai autentifikācijai ierīce var atgriezt tikai lietotāja ID.
 
-Demonstrācijas režīmā vienam lietotājam pirmajās divās rindās redzami parauga karšu ID `00042000` un `00042001`. Trešajā rindā redzams **—**, jo notikumam kartes ID nav pieejams. Uz sava BioStar 2.9.10 servera secīgi pieliec abas vienam testa lietotājam piešķirtās kartes pie viena lasītāja un nospied **Atjaunot**. Salīdzini abu notikumu `card_id` no `/api/events/search` ar tabulā redzamo. Ja lauka nav vai tas ir tukšs, tabulā jābūt **—**. Demonstrācijas dati neapstiprina konkrētā servera atbildes formātu.
+Demonstrācijā izvēlies filtru **Autentifikācija**. Pirmajās divās rindās vienam lietotājam redzami parauga karšu ID `00042000` un `00042001`. Trešajā rindā redzams **—**, jo notikumam kartes ID nav pieejams. Uz sava BioStar 2.9.10 servera secīgi pieliec abas vienam testa lietotājam piešķirtās kartes pie viena lasītāja un nospied **Atjaunot**. Salīdzini abu notikumu `card_id` no `/api/events/search` ar tabulā redzamo. Ja lauka nav vai tas ir tukšs, tabulā jābūt **—**. Demonstrācijas dati neapstiprina konkrētā servera atbildes formātu.
 
 [Suprema ierīču SDK žurnāla dokumentācija](https://docs.supremainc.com/en/developer/biostar_sdk/log_management_api/)
 
@@ -45,7 +53,9 @@ Komandu veikšanai BioStar kontam vajag attiecīgās durvju vadības tiesības. 
 
 ## Apsardzes pārskats
 
-Ar pogu **Apsardze…** atver atsevišķu logu. Tajā redzamas izvēlētās durvis un pēdējais zināmais sensora stāvoklis. Monitor izmanto durvju saraksta `sensor_status`, ja BioStar atgriež atpazītu vērtību, un citādi rāda pēdējo saņemto atvēršanas vai aizvēršanas notikumu. Durvīm bez sensora datiem redzams **Nav datu**.
+Ar pogu **Apsardze…** atver atsevišķu logu. Tajā redzamas izvēlētās durvis un pēdējais zināmais sensora stāvoklis. Monitor izmanto durvju saraksta `sensor_status`, ja BioStar atgriež atpazītu vērtību, un citādi rāda pēdējo saņemto atvēršanas vai aizvēršanas notikumu. Ja stāvokli nosaka pēc pēdējā notikuma, kolonnā **Sensors** redzama piezīme **žurnāls**. Ja tiešais sensora nolasījums vairs nav pieejams un nav jauna atvēršanas vai aizvēršanas notikuma, rādījumu atzīmē kā **veci dati**. Monitor šādu rādījumu neizmanto taimera trauksmei vai automātiskai atiestatīšanai. Durvīm bez stāvokļa datiem redzams **Nav datu**.
+
+Ar stāvokļa filtru vai meklēšanu pēc nosaukuma, vietas un ID vari sašaurināt tabulu. Filtri nemaina uzraugāmo durvju sarakstu. Skaitītāji un paziņojumi ietver arī filtrā paslēptās durvis. Lai mainītu uzraudzību, izmanto **Izvēlēties durvis…**.
 
 Ar **Neatļautas atvēršanas vēsture…** atver BioStar notikumu vēsturi par pēdējām 24 stundām, 7 vai 30 dienām. Tabulā redzams vietējais laiks, durvis, durvju ID un notikuma veids. Tajā saglabājas BioStar reģistrētie neatļautas atvēršanas un tās trauksmes ieraksti arī pēc durvju aizvēršanas vai trauksmes atiestatīšanas. Ar **Atjaunot** ielādē jaunākos notikumus. Ar **Ielādēt vēl** apskati vecākus ierakstus izvēlētajā periodā. Meklēšana pēc durvju nosaukuma vai ID darbojas ielādētajos ierakstos.
 
@@ -63,7 +73,7 @@ Lai manuāli atiestatītu trauksmi, izvēlies vienu durvju rindu apsardzes logā
 
 Ja manuālā atiestatīšana apklusina fizisko sirēnu, sadaļā **Izvēlēties durvis…** šīm durvīm atzīmē **Atiestatīt trauksmi BioStar pēc aizvēršanas**. Ja Monitor ir konstatējis piespiedu vai ilgstošu atvēršanu un pēc tam saņem signālu par aizvēršanos, tas nosūta šo pašu BioStar komandu attiecīgajām durvīm. Kļūmes gadījumā Monitor mēģina vēl divās datu atjaunošanas reizēs, kamēr pēdējais zināmais sensora stāvoklis ir aizvērts. Katrai durvij šī opcija sākotnēji ir izslēgta.
 
-Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt**, lai pārbaudītu atskaiti. Nospied **Aizvērt** pirms termiņa, lai pārbaudītu atskaites atcelšanu, vai pēc termiņa, lai pārbaudītu trauksmes noņemšanu. **Atvērt piespiedu kārtā** rada tūlītēju simulētu BioStar trauksmes notikumu. Durvju vadības dialogā periodiskā atjaunošana ir apturēta līdz dialoga aizvēršanai.
+Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt**, lai pārbaudītu atskaiti. Nospied **Aizvērt** pirms termiņa, lai pārbaudītu atskaites atcelšanu, vai pēc termiņa, lai pārbaudītu trauksmes noņemšanu. **Atvērt piespiedu kārtā** rada tūlītēju simulētu BioStar trauksmes notikumu. Kamēr atvērts durvju vadības dialogs, apsardzes taimeri un datu atjaunošana turpinās. Monitor izpilda durvju komandas un pārskata pieprasījumus secīgi. Ja komandas apstiprināšanas laikā sākas atjaunošana, dialogs paziņo, ka komanda nav nosūtīta.
 
 Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai automātisko atiestatīšanu, atver durvis piespiedu kārtā un aizver tās. Blakus vadības pogām stāvoklis mainās no **Sirēna skan** uz **Sirēna klusa**, kad BioStar demonstrācijas klients pieņem atiestatīšanas komandu.
 
@@ -79,6 +89,25 @@ Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai autom
 
 [Suprema BioStar 2.9.10 durvju trauksmju piemērs](https://github.com/supremainc/biostar2-docs/blob/main/i18n/en/docusaurus-plugin-content-docs/current/update/2910/how-to-use-cs20.mdx#L421-L432) · [DM‑20 un CS‑40 izeju kartējums un apturēšanas nosacījumi](https://docs.supremainc.com/en/developer/biostar_sdk/configuration_api/#bs2action) · [BS2_RunAction](https://docs.supremainc.com/en/developer/biostar_sdk/bs2_runaction/)
 
+## BioStar API un pārbaudes
+
+[Suprema notikumu tabulā](https://github.com/supremainc/docs/blob/b912d13003b4547c45a8293c1290f691ad51d34c/i18n/en/docusaurus-plugin-content-docs-developer/current/biostar_sdk/log_management_api.mdx#L321-L399) nodalīta slēdzene, sensors, trauksmes un autentifikācija. Žurnāls saglabā sākotnējo kodu. Biežākajiem kodiem ir latviski nosaukumi. Citiem kodiem izmanto servera nosaukumu vai **Cits notikums**.
+
+| Pieprasījums | Izmantošana |
+| --- | --- |
+| `GET /api/devices`, `GET /api/doors` | Ierīču un durvju saraksti ar `limit` un `offset` |
+| `POST /api/events/search` | 24 stundu žurnāls un atsevišķs vēstures pieprasījums. Laikus nosūta UTC un kārto no jaunākā |
+| `GET /api/event_types?setting_all=true` | Vienreiz pieslēdzoties ielādē papildu nosaukumus. Ja katalogs nav pieejams, pamata žurnāls turpina darboties |
+| `POST /api/doors/{id}/clear_alarm` | Esošā manuālās un automātiskās atiestatīšanas komanda. Ja API neapstiprina komandu, Monitor rāda kļūdu |
+
+Suprema [BioStar 2 izlaiduma piezīmes](https://github.com/supremainc/biostar2-docs/blob/main/i18n/en/docusaurus-plugin-content-docs/current/revision/2714.mdx#L24) apraksta notikumu kārtošanu. [Ierīču lapošanas](https://github.com/nizami21/laravel-biostar2/blob/94850836a1dd7d561abac06bf3425267df6bb3ad/src/Resources/DeviceResource.php#L20-L26) un [notikumu kataloga](https://github.com/JonasDeBoeck/Access-Control-System/blob/50a0999c88dcda1da5946f3f24098d3cb69a3c3d/src/variables.js#L700-L735) pieprasījumi salīdzināti ar publiskiem integrāciju piemēriem. Precīzos laukus un atļaujas pārbauda konkrētās BioStar 2.9.10 instalācijas Swagger dokumentācijā. Servera piekļuves datus ievada tikai savas instalācijas pieslēgšanās formā.
+
+Bezsaistes testi izmanto demonstrāciju un simulētas API atbildes. Pēc atkarību uzstādīšanas palaid tos projekta mapē.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+```
+
 ## Faili
 
 | Fails | Uzdevums |
@@ -87,7 +116,11 @@ Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai autom
 | `biostar/api.py` | HTTPS, autentifikācija un BioStar Local API |
 | `biostar/window.py` | Pieslēgšanās forma, paneļi, tabulas un animācijas |
 | `biostar/jobs.py` | API izsaukumi fona pavedienā |
-| `biostar/theme.py` | Saskarnes vizuālais stils |
+| `biostar/snapshot.py` | Datu ielāde un atsevišķu pieprasījumu kļūdas |
+| `biostar/overview.py` | Notikumu nosaukumi, kodi un meklēšanas lauki |
+| `biostar/guard.py` | Sensora stāvokļi, taimeri un aktīvās trauksmes |
+| `biostar/guard_history.py` | Neatļautas atvēršanas vēsture |
+| `biostar/theme.py`, `biostar/widgets.py`, `biostar/icons/` | Saskarnes vizuālais stils, ikonas un kopīgie elementi |
 | `biostar/demo.py` | Bezsaistes parauga dati |
 
 [Suprema BioStar 2 API dokumentācija](https://bs2api.biostar2.com/)

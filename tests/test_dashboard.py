@@ -1,0 +1,176 @@
+import os
+import unittest
+from datetime import timedelta
+from time import monotonic
+from unittest.mock import Mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
+from biostar.api import BioStarError, SessionExpired
+from biostar.guard import CLOSED, FORCED, HELD, GuardDoorSettings
+from biostar.guard_selection import GuardSelection
+from biostar.snapshot import read_snapshot
+from biostar.theme import STYLE
+from biostar.window import MonitorWindow
+
+
+class DashboardTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.app.setStyle("Fusion")
+        cls.app.setStyleSheet(STYLE)
+
+    def setUp(self):
+        self.window = MonitorWindow()
+        self.window.guard_sound.setChecked(False)
+        self.window.show()
+        self.window.demo.click()
+        self.wait_for(lambda: self.window.job is None)
+        self.demo = self.window.client
+
+    def tearDown(self):
+        self.wait_for(lambda: self.window.job is None)
+        self.window.close()
+        self.window.deleteLater()
+        self.app.processEvents()
+
+    def wait_for(self, condition):
+        deadline = monotonic() + 4
+        while not condition():
+            self.assertLess(monotonic(), deadline)
+            QTest.qWait(10)
+
+    @staticmethod
+    def visible(table, column):
+        return [table.item(row, column).text() for row in range(table.rowCount()) if not table.isRowHidden(row)]
+
+    def test_switch_views_search_and_reset(self):
+        w = self.window
+        self.assertTrue(w.login.isHidden())
+        self.assertEqual(w.alarm_count.text(), "2")
+        w.category.setCurrentIndex(w.category.findData("alarms"))
+        self.assertEqual(self.visible(w.events, 4), ["Galvenā ieeja", "Darbnīca"])
+        w.category.setCurrentIndex(0)
+        w.search.setText("00042001")
+        self.assertEqual(self.visible(w.events, 2), ["00042001"])
+        w.tabs.setCurrentIndex(1)
+        w.search.setText("11003")
+        self.assertEqual(self.visible(w.devices, 2), ["Atvienota"])
+        w.reset()
+        self.assertFalse(w.login.isHidden())
+        self.assertFalse(w.search.text())
+        self.assertFalse(w.events.rowCount())
+        self.assertFalse(w.guard_window.isVisible())
+
+    def test_guard_filters_preserve_alarms_and_never_target_a_hidden_selection(self):
+        w = self.window
+        w.guard.selectRow(0)
+        self.assertTrue(w.guard_reset.isEnabled())
+        w.guard_search.setText("NOLIKTAVA")
+        self.assertEqual(self.visible(w.guard, 0), ["3"])
+        self.assertFalse(w.guard_reset.isEnabled())
+        self.assertIn("Slēptas", w.guard_status.text())
+        self.assertEqual(w.guard_alarm_count.text(), "2")
+        w.guard_search.clear()
+        w.guard_filter.setCurrentIndex(w.guard_filter.findData("alarm"))
+        self.assertCountEqual(self.visible(w.guard, 0), ["1", "2"])
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertCountEqual(self.visible(w.guard, 0), ["1", "2"])
+
+    def test_filter_in_settings_cannot_edit_an_invisible_door(self):
+        dialog = GuardSelection(self.window.guard_names(), None, {}, self.window)
+        dialog.search.setText("Noliktava")
+        self.assertEqual(dialog.editing_door, "3")
+        dialog.held_seconds.setValue(60)
+        dialog.search.setText("missing")
+        self.assertIsNone(dialog.editing_door)
+        self.assertFalse(dialog.reset_on_close.isEnabled())
+        self.assertEqual(dialog.settings["3"].held_seconds, 60)
+
+    def test_partial_snapshot_does_not_invent_new_alarms_or_run_stale_resets(self):
+        w = self.window
+        w.guard_settings["1"] = GuardDoorSettings(reset_on_close=True)
+        self.demo.door_command = Mock()
+        self.demo.set_door_sensor("1", CLOSED)
+        search = self.demo.search_events
+        self.demo.search_events = Mock(side_effect=BioStarError("Pārtraukums"))
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertTrue(w.guard_stale)
+        self.assertIn(FORCED, w.guard_states["1"].alarms)
+        self.demo.door_command.assert_not_called()
+        self.demo.search_events = search
+        w.on_snapshot(read_snapshot(self.demo))
+        self.wait_for(lambda: w.job is None)
+        self.assertFalse(w.guard_stale)
+        self.assertFalse(w.guard_states["1"].alarms)
+        self.demo.door_command.assert_called_once_with("1", "clear_alarm")
+
+    def test_missing_sensor_stops_local_timer_and_refuses_to_retry_a_stale_close(self):
+        w = self.window
+        self.demo.list_doors = Mock(side_effect=BioStarError("Test"))
+        self.demo.door_command = Mock()
+        w.guard_states["3"].reset_attempts_left = 1
+        snapshot = read_snapshot(self.demo)
+        w.on_snapshot(snapshot)
+        self.assertEqual(w.guard_states["1"].sensor_source, "stale")
+        w.expire_guard_timers(snapshot.observed_at + timedelta(minutes=5))
+        self.assertNotIn(HELD, w.guard_states["1"].alarms)
+        self.demo.door_command.assert_not_called()
+        self.demo.set_door_sensor("1", CLOSED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertEqual(w.guard_states["1"].sensor_source, "event")
+        self.assertFalse(w.guard_states["1"].alarms)
+
+    def test_door_dialog_allows_monitoring_and_expires_with_session(self):
+        w = self.window
+        observed = []
+
+        def poll():
+            dialog = w.door_dialog
+            if dialog is None:
+                return
+            if dialog.job or w.job:
+                QTimer.singleShot(10, poll)
+                return
+            observed.append((w.timer.isActive(), w.guard_timer.isActive(), bool(w.guard_states["1"].alarms)))
+            if len(observed) == 1:
+                self.demo.set_door_sensor("1", CLOSED)
+                w.reload()
+                QTimer.singleShot(10, poll)
+            else:
+                self.demo.search_events = Mock(side_effect=SessionExpired("Test"))
+                w.reload()
+
+        timeout = QTimer(w)
+        timeout.setSingleShot(True)
+        timeout.timeout.connect(lambda: w.door_dialog.reject() if w.door_dialog else None)
+        timeout.start(4000)
+        QTimer.singleShot(10, poll)
+        w.open_doors()
+        timeout.stop()
+        self.wait_for(lambda: w.job is None)
+        self.assertEqual(observed, [(True, True, True), (True, True, False)])
+        self.assertIsNone(w.client)
+        self.assertFalse(w.guard_timer.isActive())
+
+    def test_two_auto_resets_retry_only_the_failed_door(self):
+        w = self.window
+        self.demo.door_command = Mock(side_effect=[BioStarError("Kļūme"), None, None])
+        for door_id in ("1", "2"):
+            w.guard_settings[door_id] = GuardDoorSettings(reset_on_close=True)
+            self.demo.set_door_sensor(door_id, CLOSED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.wait_for(lambda: w.job is None)
+        self.assertIn("Kļūme", w.guard_reset_status.text())
+        calls = self.demo.door_command.call_args_list
+        self.assertEqual(len(calls), 2)
+        self.assertNotEqual(calls[0], calls[1])
+        w.on_snapshot(read_snapshot(self.demo))
+        self.wait_for(lambda: w.job is None)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[-1], calls[0])
