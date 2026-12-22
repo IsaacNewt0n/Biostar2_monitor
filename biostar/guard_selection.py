@@ -137,8 +137,17 @@ class GuardSelection(QDialog):
         self.job = None
         self.picker.loading = False
         self.apply.setEnabled(True)
-        self.retry.setVisible(bool(catalog.error or catalog.unavailable))
+        self.retry.setVisible(bool(catalog.error or catalog.unavailable or catalog.partial))
         self.update_count()
+        previous = self.picker.catalog
+        for port, reason in previous.occupied.items():
+            if port.device_id in catalog.partial:
+                catalog.occupied.setdefault(port, reason)
+        self.picker.confirmed = {
+            port for port in self.picker.confirmed
+            if previous.partial.get(port.device_id) == catalog.partial.get(port.device_id)
+            and not catalog.reason(port)
+        }
         self.picker.catalog = catalog
         target = self.picker.device.currentData()
         if not self.validating and self.editing_door and not self.picker.chosen:
@@ -192,6 +201,9 @@ class GuardSelection(QDialog):
                 reason = f"Izvēlēts arī durvīm ID {owners[port]}"
             owners[port] = door_id
             changed = self.initial.get(door_id, GuardDoorSettings()).siren_port != port
+            if changed and not reason and port.device_id in self.picker.catalog.partial and port not in self.picker.confirmed:
+                self.count.setText(f"Durvis ID {door_id} · {port} · Pārbaudi piesaisti BioStar un atzīmē apstiprinājumu.")
+                return False
             if reason and (duplicate or changed):
                 self.count.setText(f"Durvis ID {door_id} · {port} · {reason}. Izvēlies citu pieslēgvietu vai noņem piesaisti.")
                 return False

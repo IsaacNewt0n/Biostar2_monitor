@@ -2,7 +2,7 @@
 import re
 from dataclasses import dataclass, field
 
-from .api import BioStarError
+from .api import BioStarError, SessionExpired
 
 
 @dataclass(frozen=True)
@@ -135,6 +135,7 @@ class PortCatalog:
     occupied: dict[Port, str] = field(default_factory=dict)
     preferred: dict[str, str] = field(default_factory=dict)
     unavailable: dict[str, str] = field(default_factory=dict)
+    partial: dict[str, str] = field(default_factory=dict)
     error: str = ""
 
     def reason(self, port):
@@ -259,6 +260,7 @@ class PortCatalog:
                 if port.device_id in catalog.devices:
                     catalog.occupied.setdefault(port, reason)
             catalog.unavailable.update(checked.unavailable)
+            catalog.partial.update(checked.partial)
             catalog.error = catalog.error or checked.error
         for device in catalog.devices.values():
             if device.model and device.model.name in ("CS-20", "DI-24"):
@@ -266,7 +268,7 @@ class PortCatalog:
                     catalog.occupied.setdefault(Port(device.id, "RLY", index), "Slēdzenes relejs")
         return catalog
 
-    def check_controllers(self, devices):
+    def check_controllers(self, devices, offline):
         # Modules can be nested in slave_devices, separate rows with a parent
         # reference, or both. Their actions may be stored on the controller.
         rows = list(_devices(devices))
@@ -277,7 +279,11 @@ class PortCatalog:
             while current in parents and current not in seen:
                 seen.add(current)
                 current = parents[current]
-            if current in seen or current not in controllers or current in self.unavailable:
+            if current in seen or current in self.unavailable:
+                self._uncertain(key)
+            elif current in offline:
+                self.partial[key] = f"Kontrolieris #{current} nav savienots ar BioStar."
+            elif current not in controllers:
                 self._uncertain(key)
 
 
@@ -289,16 +295,30 @@ def read_ports(client, cancelled):
     if cancelled.is_set():
         return None
     devices = client.list_devices()
+    offline = set()
+    offline_doors = set()
+
+    def detail_or_summary(row, fetch, failures):
+        try:
+            return fetch(_ref(row))
+        except SessionExpired:
+            raise
+        except BioStarError as exc:
+            if "device is not connected to biostar" not in str(exc).casefold():
+                raise
+            failures.add(_ref(row))
+            return row
+
     full_doors = []
     for row in doors:
         if cancelled.is_set():
             return None
         if "relay_output_id" not in row or "trigger_actions" not in row:
-            detail = client.door(_ref(row))
+            detail = detail_or_summary(row, client.door, offline_doors)
             if _ref(detail) != _ref(row):
                 raise BioStarError("BioStar neatgrieza izvēlēto durvju konfigurāciju.")
             row = {**row, **detail}
-        if "relay_output_id" not in row:
+        if "relay_output_id" not in row and _ref(row) not in offline_doors:
             raise BioStarError(f"Trūkst slēdzenes konfigurācijas durvīm ID {_ref(row)}.")
         full_doors.append(row)
     full_devices = []
@@ -306,9 +326,13 @@ def read_ports(client, cancelled):
         if cancelled.is_set():
             return None
         if not _parent(row) and (row.get("trigger_actions") is None or not device_model(row)):
-            detail = client.device(_ref(row))
+            detail = detail_or_summary(row, client.device, offline)
             row = {**row, **detail}
         full_devices.append(row)
     catalog = PortCatalog.from_rows(full_devices, full_doors)
-    catalog.check_controllers(full_devices)
+    catalog.check_controllers(full_devices, offline)
+    if offline_doors:
+        # A door action can address a different module from its lock.
+        for key in catalog.devices:
+            catalog.partial.setdefault(key, f"Nav visu darbību datu par {len(offline_doors)} durvīm.")
     return catalog
