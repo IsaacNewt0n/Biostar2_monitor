@@ -27,6 +27,12 @@ Pēc pieslēgšanās forma pazūd. Augšā redzams ierīču skaits, tiešsaistē
 - Cilnē **Ierīces** meklē pēc nosaukuma, ID vai statusa. Ierīču un durvju sarakstus Monitor pieprasa pa lapām. Ja serveris atkārto ID vai priekšlaicīgi pārtrauc sarakstu, Monitor brīdina par kļūdu.
 - **Daļēji dati** nozīmē, ka vismaz viens saraksts nav atjaunots. Iepriekš ielādētās rindas paliek redzamas. Novieto kursoru virs paziņojuma loga apakšā, lai lasītu kļūdas. Ierīču saraksta kļūme neaptur notikumu apstrādi. Ja nav atjaunots žurnāls, Monitor saglabā pēdējās trauksmes un līdz nākamajai veiksmīgai ielādei aptur taimeru pārbaudi un automātisko atiestatīšanu.
 
+## Kontrolieri un moduļi
+
+Atver cilni **Kontrolieri un moduļi**. Izvērs bultiņu pie kontroliera un pēc tam pie moduļa. Ierīces rindā redzams ID, savienojums un pieslēgvietu skaits. Vispirms redzamas spailes ar zināmu lietojumu. Demonstrācijā meklē `11002 OUT1`, lai atrastu Darbnīcas sirēnu. Meklē arī pēc durvju nosaukuma, sensora vai releja.
+
+Koks izmanto BioStar sarakstu datus un sesijā pārbaudītās piesaistes. Saikni nosaka pēc `parent_device_id` un `slave_devices`. Ja saikne nav zināma, ierīce redzama atsevišķi. **Nav zināmas piesaistes** nenozīmē, ka spaile fiziski ir brīva. Sirēnas rinda rāda Monitor iestatījumu. Šajā cilnē var tikai skatīt datus.
+
 ## Savienojuma tests bez sertifikāta pārbaudes
 
 Atver lietotni kā parasti. Pieslēgšanās panelī atzīmē **Tests bez sertifikāta pārbaudes**, ievadi testa servera HTTPS adresi un spied **Pieslēgties**.

@@ -191,3 +191,33 @@ class DashboardTest(unittest.TestCase):
         self.wait_for(lambda: w.job is None)
         self.assertEqual(len(calls), 3)
         self.assertEqual(calls[-1], calls[0])
+
+    def test_controller_tree_filter_poll_and_disconnect(self):
+        w = self.window
+        w.tabs.setCurrentWidget(w.modules)
+        tree = w.modules
+        module = tree.nodes["11002"]
+        self.assertIs(module.parent(), tree.nodes["11001"])
+        self.assertEqual(module.childCount(), 18)
+        w.search.setText("11002 out1")
+        self.assertTrue(module.isExpanded())
+        self.assertTrue(tree.nodes["11003"].isHidden())
+        visible = [module.child(i) for i in range(18) if not module.child(i).isHidden()]
+        self.assertEqual([item.text(0) for item in visible], ["OUT1"])
+        self.assertIn("Sirēna", visible[0].text(3))
+        w.search.clear()
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertTrue(tree.nodes["11002"].isExpanded())
+        w.reset()
+        self.assertFalse(tree.topLevelItemCount())
+
+    def test_nested_and_cyclic_device_links(self):
+        from biostar.ports import PortCatalog
+        tree = self.window.modules
+        catalog = PortCatalog.from_rows([
+            {"id": 1, "model": "CS40", "slave_devices": [{"id": 2, "model": "DM20"}]},
+            {"id": 3, "parent_device_id": 4}, {"id": 4, "parent_device_id": 3},
+        ], [])
+        self.assertEqual(tree.display(catalog, {}, {}, ""), 4)
+        self.assertIs(tree.nodes["2"].parent(), tree.nodes["1"])
+        self.assertEqual(tree.topLevelItemCount(), 3)

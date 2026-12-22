@@ -80,10 +80,10 @@ class DemoClient:
                  {"output_device_id": {"id": "11001"}, "output_type": "6", "output_relay": "6"},
              ]},
             {"id": "11002", "name": "DM-20 · Darbnīca", "status": "1",
-             "device_type_id": {"name": "DM-20"}, "trigger_actions": [],
+             "parent_device_id": {"id": "11001"}, "device_type_id": {"name": "DM-20"}, "trigger_actions": [],
              "wiegand_io": {"wiegand_buzzer": {"device_id": {"id": "11002"}, "output_index": "0"}}},
             {"id": "11003", "name": "DM-20 · Noliktava", "status": "0",
-             "device_type_id": {"name": "DM-20"}, "trigger_actions": []},
+             "parent_device_id": {"id": "11001"}, "device_type_id": {"name": "DM-20"}, "trigger_actions": []},
         ]
 
     def search_events(self, start, end, *, limit=200, offset=0, event_codes=()):

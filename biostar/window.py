@@ -18,6 +18,7 @@ from .guard import (
 from .guard_history import GuardHistory
 from .guard_selection import GuardSelection
 from .jobs import Job
+from .module_tree import ModuleTree
 from .overview import DEVICE_STATUS, display_ref, event_row
 from .ports import Port, PortCatalog
 from .snapshot import read_snapshot
@@ -97,6 +98,8 @@ class MonitorWindow(QMainWindow):
         self.devices = self.table(["Ierīce", "ID", "Statuss"])
         self.tabs.addTab(self.events, "Notikumu žurnāls")
         self.tabs.addTab(self.devices, "Ierīces")
+        self.modules = ModuleTree()
+        self.tabs.addTab(self.modules, "Kontrolieri un moduļi")
         self.search = search_box("Meklē žurnālā…")
         self.search.setMinimumWidth(210)
         self.search.textChanged.connect(self.filter_overview)
@@ -418,6 +421,7 @@ class MonitorWindow(QMainWindow):
         self.doors_missing = self.more_events = self.guard_has_data = False
         self.search.clear()
         self.category.setCurrentIndex(0)
+        self.modules.reset_data()
         self.tabs.setCurrentIndex(0)
         self.guard_search.clear()
         self.guard_filter.setCurrentIndex(0)
@@ -452,6 +456,7 @@ class MonitorWindow(QMainWindow):
             message += " Redzami iepriekš ielādētie dati."
             self.set_session("Dati novecojuši", warning=True)
             self.port_catalog.error = "Nav aktuālu BioStar datu"
+            self.filter_overview()
             self.guard_stale = True
             self.render_guard()
         self.status.setStyleSheet(f"color: {COLORS['warning']};")
@@ -627,6 +632,7 @@ class MonitorWindow(QMainWindow):
             self.update_guard_notices(self.guard_alarms())
             self.render_guard()
             self.tick_guard()
+            self.filter_overview()
         dialog.deleteLater()
 
     def update_guard_catalog(self, doors):
@@ -857,6 +863,11 @@ class MonitorWindow(QMainWindow):
         self.category.setVisible(journal)
         key = self.category.currentData() if journal else ""
         query = self.search.text().strip().casefold()
+        if table is self.modules:
+            self.search.setPlaceholderText("Ierīce, ID vai spaile…")
+            count = table.display(self.port_catalog, self.guard_settings, self.guard_names(), query)
+            self.result_count.setText(f"Ierīces  {count} / {len(self.port_catalog.devices)}")
+            return
         visible = 0
         for row in range(table.rowCount()):
             data = table.item(row, 0).data(Qt.ItemDataRole.UserRole)

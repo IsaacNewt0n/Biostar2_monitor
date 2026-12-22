@@ -49,11 +49,12 @@ QTabBar::tab { border-bottom: 2px solid #29394e; padding: 10px 17px; color: #abb
 QTabBar::tab:selected { border-color: #54dfbd; color: #65e7c7; }
 QHeaderView, QHeaderView::section, QTableCornerButton::section { background: #1d2c40; }
 QHeaderView::section { padding: 10px 8px; border: none; color: #bccee3; font-weight: 600; font-size: 13px; }
-QTableWidget { background: #121e2e; alternate-background-color: #152335; border: 1px solid #25364b;
+QTreeWidget, QTableWidget { background: #121e2e; alternate-background-color: #152335; border: 1px solid #25364b;
     border-radius: 8px; gridline-color: transparent; }
+QTreeWidget::item { height: 33px; padding-left: 6px; }
 QTableWidget::item { padding: 4px 9px; }
 QTableWidget::item:hover { background: #21374c; }
-QTableWidget::item:selected, QListWidget::item:selected { background: #25504e; color: #ffffff; }
+QTreeWidget::item:selected, QTableWidget::item:selected, QListWidget::item:selected { background: #25504e; color: #ffffff; }
 QScrollBar:vertical { width: 10px; background: #121e2e; }
 QScrollBar:horizontal { height: 10px; background: #121e2e; }
 QScrollBar::handle { background: #425975; border-radius: 4px; min-height: 24px; min-width: 24px; }

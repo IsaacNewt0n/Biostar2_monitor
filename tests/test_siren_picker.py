@@ -144,6 +144,7 @@ class SirenPickerTest(unittest.TestCase):
 
     def offline_controller(self, index):
         devices = self.demo.devices()
+        devices[index].pop("parent_device_id", None)
         devices[index].pop("trigger_actions")
         self.demo.list_devices = Mock(return_value=devices)
         self.demo.device = Mock(side_effect=BioStarError("HTTP 500. Device is not connected to biostar"))
