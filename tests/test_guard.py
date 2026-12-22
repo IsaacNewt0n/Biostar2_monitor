@@ -117,6 +117,16 @@ class GuardStateTest(unittest.TestCase):
         self.update([self.event("1", OPENED, 4), *events], seconds=5, auto_reset_doors={"1"})
         self.assertEqual(first.reset_attempts_left, 0)
 
+    def test_local_timer_needs_no_remote_reset_unless_biostar_also_reports_an_event(self):
+        for door in ("391", "392"):
+            self.update([self.event(door, OPENED)])
+            self.states[door].start_alarm(HELD, self.start + timedelta(seconds=30))
+        self.update([self.event("391", CLOSED, 45), self.event("392", CLOSED, 45),
+                     self.event("392", HELD_ALARM, 40)], auto_reset_doors={"391", "392"})
+        self.assertFalse(self.states["391"].alarms)
+        self.assertEqual(self.states["391"].reset_attempts_left, 0)
+        self.assertEqual(self.states["392"].reset_attempts_left, MAX_AUTO_RESET_ATTEMPTS)
+
     def test_manual_reset_prevents_an_extra_command_on_close(self):
         events = [self.event("1", FORCED, 1), self.event("1", OPENED)]
         self.update(events, seconds=2, auto_reset_doors={"1"})

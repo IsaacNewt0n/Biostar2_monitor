@@ -133,7 +133,9 @@ class GuardDoorState:
         ):
             self.reports[kind] = AlarmReport(timestamp, code)
         self.alarms.setdefault(kind, timestamp)
-        self.alarm_since_closure = True
+        # A local countdown alone gives us no BioStar alarm to reset.
+        if code is not None:
+            self.alarm_since_closure = True
         self.reset_attempts_left = 0
 
     def set_sensor(self, status, timestamp, reset_on_close, *, source):
