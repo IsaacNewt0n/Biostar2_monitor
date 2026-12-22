@@ -31,26 +31,26 @@ class ModuleTree(QTreeWidget):
         self.clear()
         self.nodes = {}
         self.last = None
-        self.query = ""
+        self.query = None
 
-    def display(self, catalog, settings, names, query):
+    def display(self, catalog, settings, names, query, *, readers_only=False):
         sirens = {s.siren_port: names.get(key, key) for key, s in settings.items() if s.siren_port}
         signature = (catalog, catalog.error, sirens)
         if signature != self.last:
             self.rebuild(catalog, sirens)
             self.last = signature
-        elif query == self.query:
+        elif (query, readers_only) == self.query:
             return self.visible_count
-        self.query = query
+        self.query = (query, readers_only)
 
         def match(item, words):
             text = " ".join(item.text(i) for i in range(4)).casefold()
             remaining = [word for word in words if word not in text]
-            shown = not remaining
+            shown = not remaining and (not readers_only or item.text(1) in catalog.reader_info)
             for index in range(item.childCount()):
                 shown |= match(item.child(index), remaining)
             item.setHidden(not shown)
-            if query and shown:
+            if (query or readers_only) and shown:
                 item.setExpanded(True)
             return shown
 
@@ -74,13 +74,16 @@ class ModuleTree(QTreeWidget):
                 if model.aux:
                     summary += f"    AUX IN {model.aux}"
             issue = catalog.error or catalog.unavailable.get(key) or catalog.partial.get(key)
-            if key in catalog.readers:
-                summary = catalog.readers[key]
+            info = catalog.reader_info.get(key)
+            if info:
+                summary = info.summary
             if issue:
                 summary = "Nepilnīgi dati · " + issue + " · " + summary
             title = device.title.removesuffix(f" · #{key}")
             node = QTreeWidgetItem([title, key, status, summary])
             node.setForeground(2, QColor(COLORS[tone]))
+            if info:
+                node.setForeground(0, QColor(COLORS["ok"]))
             node.setForeground(3, QColor(COLORS["warning" if issue else "info"]))
             self.nodes[key] = node
 
@@ -110,5 +113,9 @@ class ModuleTree(QTreeWidget):
                 node.child(node.childCount() - 1).setForeground(3, QColor(COLORS[tone]))
             for column in range(4):
                 node.setToolTip(column, node.text(column))
+            if device.id in catalog.reader_info:
+                node.setToolTip(0, device.name + "\n" + catalog.reader_info[device.id].description)
+            if device.reported_type:
+                node.setToolTip(0, node.toolTip(0) + f"\nBioStar tips · {device.reported_type}")
             node.setExpanded(expanded.get(device.id, device.id in catalog.parents.values()))
         self.verticalScrollBar().setValue(scroll)

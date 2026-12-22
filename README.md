@@ -35,7 +35,16 @@ Koks izmanto BioStar sarakstu datus un sesijā pārbaudītās piesaistes. Saikni
 
 ### Wiegand lasītāji
 
-Monitor atpazīst Wiegand ierīču tipus un virtuālo lasītāju nosaukumus, piemēram, `(S) Vārti IN 0` un `(S) Vārti OUT 1`. Durvju `entry_device_id` un `exit_device_id` nosaka piesaisti un virzienu. Porta numuram izmanto `wiegand_port`, ja tas pieejams. No nosaukuma secinātos datus apzīmē ar **pēc nosaukuma**. Lasītāja W1 un kontroliera OUT1 ir atšķirīgas pieslēgvietas. Lasītājus nevar izvēlēties sirēnas vadībai. Konkrētu ražotāja modeli no nosaukuma IN vai OUT noteikt nevar.
+Cilnēs **Ierīces** un **Kontrolieri un moduļi** atzīmē **Tikai Wiegand**. Skaitlis iekavās rāda atpazīto lasītāju kopskaitu. Ierīču kokā paliek redzami arī tiem piesaistītie kontrolieri un moduļi. Demonstrācijā pie Darbnīcas DM‑20 redzami divi lasītāji. Novieto kursoru virs nosaukuma kokā vai kolonnas **Modelis un pieslēgums** ierīču sarakstā, lai apskatītu atpazīšanas pamatojumu.
+
+Monitor automātiski salīdzina ierīču sarakstu, moduļu apakšierīces un durvju konfigurāciju. Vienu lasītāju rāda vienreiz, arī ja vienā sarakstā tā 32 bitu ID ir negatīvs un otrā tas pats ID ir bez zīmes. Salīdzināšana notiek lokāli. Papildu pieprasījumi lasītājiem nav vajadzīgi.
+
+- **Ieeja** un **Izeja** atbilst durvju laukiem `entry_device_id` un `exit_device_id`. Virzienu nevar noteikt tikai pēc porta numura.
+- Ja BioStar dod Wiegand porta numuru, tam ir priekšroka. **Pēc ID** ir pieņēmums, kura pamatā ir novērotā abu DM‑20 lasītāju ID sakritība ar modulim piešķirto ID. Monitor izmanto šo pazīmi tikai tad, ja atbilstošais DM‑20 ir sarakstā, ir papildu pazīme un BioStar nenorāda citu moduli. Tā nav garantēta visu BioStar versiju numerācija.
+- **Pēc nosaukuma** nozīmē, ka informācija nolasīta no nosaukuma, piemēram, `(S) Vārti IN 0` vai `(S) Vārti OUT1`. Ja trūkst datu, ports vai virziens var palikt nezināms.
+- Wiegand lasītāja W1 un kontroliera OUT1 ir atšķirīgas pieslēgvietas. Lasītājus nevar izvēlēties sirēnas vadībai. Wiegand atpazīšana pati par sevi nenosaka lasītāja ražotāju un precīzu modeli.
+
+[Suprema DM‑20 specifikācija](https://github.com/supremainc/docs/blob/b912d13003b4547c45a8293c1290f691ad51d34c/static/specs/dm20_specs.json) · [BioStar 2 izlaiduma piezīmes par Wiegand lasītājiem ar negatīvu ID](https://github.com/supremainc/biostar2-docs/blob/e4ec414e4577d72295726deed5238420db46e3b4/i18n/en/docusaurus-plugin-content-docs/current/revision/2912.mdx#L103)
 
 ## Savienojuma tests bez sertifikāta pārbaudes
 
@@ -153,6 +162,7 @@ Bezsaistes testi izmanto demonstrāciju un simulētas API atbildes. Pēc atkarī
 | `biostar/overview.py` | Notikumu nosaukumi, kodi un meklēšanas lauki |
 | `biostar/guard.py` | Sensora stāvokļi, taimeri un aktīvās trauksmes |
 | `biostar/guard_selection.py`, `biostar/siren_picker.py` | Durvju iestatījumi un sirēnas pieslēgvietas izvēle |
+| `biostar/wiegand.py`, `biostar/module_tree.py` | Wiegand lasītāju atpazīšana un ierīču koks |
 | `biostar/ports.py` | Modeļu pieslēgvietas un aizņemtības pārbaude |
 | `biostar/guard_history.py` | Neatļautas atvēršanas vēsture |
 | `biostar/theme.py`, `biostar/widgets.py`, `biostar/icons/` | Saskarnes vizuālais stils, ikonas un kopīgie elementi |

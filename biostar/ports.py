@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass, field
 
 from .api import BioStarError, SessionExpired
+from .wiegand import ReaderInfo, api_port, device_key, dm20_slot, name_hint, reader_source, reader_title, type_labels
 
 
 @dataclass(frozen=True)
@@ -54,30 +55,26 @@ def _index(value):
 
 
 WIEGAND = Model("Wiegand", 0, 0, 0)
-_READER_NAME = re.compile(r"^\s*\(S\)\s+(.+?)\s+(IN|OUT)\s+(\d{1,2})(?:\s*\(\d+\))?\s*$", re.I)
+_READER_MODELS = (WIEGAND, _BY_NAME["ROSSLAREAY12K"])
 
 
-def device_model(row):
-    version = row.get("version")
-    kind = row.get("device_type_id")
-    candidates = [
-        version.get("product_name") if isinstance(version, dict) else None,
-        row.get("product_name"), row.get("model"),
-        kind.get("type_name") if isinstance(kind, dict) else kind,
-        kind.get("name") if isinstance(kind, dict) else None,
-    ]
+def _hardware_model(row):
+    candidates = list(type_labels(row))
     # Numeric REST type IDs are not necessarily SDK enum values.
     if not any(isinstance(v, str) and v and not v.isdecimal() for v in candidates):
         candidates = [row.get("name")]
     for value in candidates:
+        if not value:
+            continue
         key = _key(value)
         model = _BY_NAME.get(_ALIASES.get(key, key))
         if model:
             return model
-    if any(_key(value) in {"WIEGAND", "WIEGANDREADER", "WIEGANDDEVICE", "WIEGANDSLAVE"}
-           for value in candidates) or _READER_NAME.fullmatch(str(row.get("name", ""))):
-        return WIEGAND
     return None
+
+
+def device_model(row):
+    return _hardware_model(row) or (WIEGAND if reader_source(row) else None)
 
 
 @dataclass(frozen=True)
@@ -99,12 +96,17 @@ class Device:
     id: str
     name: str
     model: Model | None
+    reported_type: str = ""
+
+    @property
+    def display_name(self):
+        return reader_title(self.name, self.id) if self.model in _READER_MODELS else self.name
 
     @property
     def title(self):
         model = self.model.name if self.model else "Nezināms modelis"
         prefix = f"{model} · " if _key(model) not in _key(self.name) else ""
-        return f"{prefix}{self.name} · #{self.id}"
+        return f"{prefix}{self.display_name} · #{self.id}"
 
     def ports(self):
         if self.model:
@@ -123,7 +125,7 @@ def _rows(value):
 
 
 def _parent(row):
-    parent = _ref(row.get("parent_device_id"))
+    parent = device_key(_ref(row.get("parent_device_id")))
     return "" if parent == "0" else parent
 
 
@@ -134,19 +136,40 @@ def _devices(rows, parent=""):
                 row = {**row, "parent_device_id": parent}
             yield row
             yield from _devices(_rows(row.get("slave_devices")), _ref(row))
+            for field_name in ("wiegand_devices", "wiegand_readers"):
+                for child in _rows(row.get(field_name)):
+                    if isinstance(child, dict) and _ref(child):
+                        yield {**child, "is_wiegand_device": True, "parent_device_id": _parent(child) or _ref(row)}
+
+
+def _door_readers(doors):
+    for door in doors:
+        for field_name, direction in (("entry_device_id", "Ieeja"), ("exit_device_id", "Izeja")):
+            value = door.get(field_name)
+            for ref in _rows(value) if isinstance(value, (list, dict)) else [value]:
+                if isinstance(ref, dict) and "device_id" in ref and "id" not in ref:
+                    ref = ref["device_id"]
+                key = device_key(_ref(ref))
+                if key and key not in {"0", "-1", "4294967295"}:
+                    usage = f"{direction} · {door.get('name') or _ref(door)}"
+                    yield key, ref if isinstance(ref, dict) else {}, usage
 
 
 @dataclass
 class PortCatalog:
     devices: dict[str, Device] = field(default_factory=dict)
     occupied: dict[Port, str] = field(default_factory=dict)
-    readers: dict[str, str] = field(default_factory=dict)
+    reader_info: dict[str, ReaderInfo] = field(default_factory=dict)
     parents: dict[str, str] = field(default_factory=dict)
     statuses: dict[str, str] = field(default_factory=dict)
     preferred: dict[str, str] = field(default_factory=dict)
     unavailable: dict[str, str] = field(default_factory=dict)
     partial: dict[str, str] = field(default_factory=dict)
     error: str = ""
+
+    @property
+    def readers(self):
+        return {key: info.summary for key, info in self.reader_info.items()}
 
     def reason(self, port):
         if self.error:
@@ -166,7 +189,7 @@ class PortCatalog:
             self.error = message
 
     def _reserve(self, ref, kind, number, reason):
-        device_id, index = _ref(ref), _index(number)
+        device_id, index = device_key(_ref(ref)), _index(number)
         if not device_id or index is None:
             if kind != "IN":
                 self._uncertain(device_id)
@@ -232,39 +255,76 @@ class PortCatalog:
                     self._uncertain("")
                 continue
             ref = link.get("device_id")
-            self.preferred.setdefault(_ref(door), _ref(ref))
+            self.preferred.setdefault(_ref(door), device_key(_ref(ref)))
             index = link.get("relay_index" if kind == "RLY" else "input_index")
             self._reserve(ref, kind, index, f"{label} · {name}")
         self._actions(door, f"Durvju darbība · {name}")
 
-    def _readers(self, rows, doors):
-        links = {}
-        for door in doors:
-            for field_name, direction in (("entry_device_id", "Ieeja"), ("exit_device_id", "Izeja")):
-                key = _ref(door.get(field_name))
-                if key:
-                    name = door.get("name") or _ref(door)
-                    links.setdefault(key, []).append(f"{direction} · {name}")
-        ports = {}
+    def _readers(self, rows, doors, checked):
+        # A summary, a nested slave and a door can all describe the same reader.
+        records, links, hardware = {}, {}, set()
         for row in rows:
-            number = _index(row.get("wiegand_port"))
-            if number is not None:
-                ports[_ref(row)] = number
-        for key, device in self.devices.items():
-            if device.model not in (WIEGAND, _BY_NAME["ROSSLAREAY12K"]):
+            records.setdefault(device_key(_ref(row)), []).append(row)
+        for key, ref, usage in _door_readers(doors):
+            if ref:
+                model = _hardware_model(ref)
+                if model and model not in _READER_MODELS:
+                    hardware.add(key)
+            records.setdefault(key, []).append(ref)
+            links.setdefault(key, []).append(usage)
+
+        modules = {key for key, dev in self.devices.items() if dev.model == _BY_NAME["DM20"]}
+        for key, entries in records.items():
+            device = self.devices.get(key)
+            if not key or (device and device.model and device.model not in _READER_MODELS):
                 continue
-            match = _READER_NAME.fullmatch(device.name)
-            number = ports.get(key)
-            source = ""
-            if number is None and match:
-                number = int(match[3])
-                source = " (pēc nosaukuma)"
-            port = f"W{number}{source}" if number is not None else "Ports nav zināms"
-            usage = " / ".join(links.get(key, []))
-            if not usage and match:
-                usage = "Ieeja" if match[2].upper() == "IN" else "Izeja"
-                usage += " (pēc nosaukuma)" if not source else ""
-            self.readers[key] = f"{port} · {usage or 'Durvis nav zināmas'}"
+            if key in hardware:
+                continue
+            previous = checked.reader_info.get(key) if checked else None
+            parent = self.parents.get(key) or next((_parent(row) for row in entries if _parent(row)), "")
+            names = [str(row["name"]) for row in entries if row.get("name")]
+            hints = (name_hint(name) for name in names)
+            direction, number = next((hint for hint in hints if hint != ("", None)), ("", None))
+            source = next((s for row in entries if row and (s := reader_source(row))), "")
+            if not source and direction and number is not None and (parent or key in links):
+                source = "Nosaukums un BioStar piesaiste"
+            if not source and parent in modules and key in links:
+                source = "DM-20 un durvju lasītāja piesaiste"
+            slot = dm20_slot(key, parent, modules, records, bool(source or parent or direction or key in links))
+            if not source and slot:
+                source = "Lasītāja ID sakrīt ar DM-20 kanālu"
+            if not source and previous:
+                source = previous.source
+            if not source and device and device.model in _READER_MODELS:
+                source = "BioStar ierīces tips"
+            if not source:
+                continue
+
+            port = next((n for row in entries if row and (n := api_port(row)) is not None), None)
+            origin = ""
+            if port is None and previous and previous.port is not None and not previous.port_source:
+                port = previous.port
+            if port is None and slot:
+                port, origin = slot[1], "pēc ID"
+            if port is None and number is not None:
+                port, origin = number, "pēc nosaukuma"
+            if port is None and previous:
+                port, origin = previous.port, previous.port_source
+            if parent:
+                self.parents[key] = parent
+            elif slot:
+                self.parents[key] = slot[0]
+            elif previous and checked.parents.get(key) in self.devices:
+                self.parents[key] = checked.parents[key]
+            if not device or not device.model or device.name == "Ierīce":
+                name = names[0] if names else (checked.devices[key].name if previous else "Lasītājs")
+                self.devices[key] = Device(key, name, WIEGAND, device.reported_type if device else "")
+            if key not in self.statuses:
+                status = next((row["status"] for row in entries if row.get("status") is not None), None)
+                if status is not None:
+                    self.statuses[key] = str(status)
+            self.reader_info[key] = ReaderInfo(source, port, origin, direction,
+                                               tuple(dict.fromkeys(links.get(key, []))), bool(slot and not parent))
 
     @classmethod
     def from_rows(cls, devices, doors, *, checked=None):
@@ -275,7 +335,7 @@ class PortCatalog:
             catalog.error = "Nav aktuālu ierīču vai durvju datu"
         rows = list(_devices(devices or []))
         for row in rows:
-            key = _ref(row)
+            key = device_key(_ref(row))
             if not key:
                 catalog._uncertain("")
                 continue
@@ -283,7 +343,7 @@ class PortCatalog:
                 catalog.parents[key] = _parent(row)
             if row.get("status") is not None:
                 catalog.statuses[key] = str(row["status"])
-            model = device_model(row)
+            model = _hardware_model(row)
             if checked and key in checked.devices:
                 old_model = checked.devices[key].model
                 if model and old_model and model != old_model:
@@ -292,9 +352,12 @@ class PortCatalog:
             existing = catalog.devices.get(key)
             if existing and existing.model and model and existing.model != model:
                 catalog._uncertain(key)
-            if not existing or not existing.model:
-                catalog.devices[key] = Device(key, str(row.get("name") or "Ierīce"), model)
-        catalog._readers(rows, doors or [])
+            physical = model and model not in _READER_MODELS
+            if not existing or not existing.model or (existing.model in _READER_MODELS and physical):
+                name = row.get("name") or (existing.name if existing else "Ierīce")
+                reported = _ref(row.get("device_type_id")) or (existing.reported_type if existing else "")
+                catalog.devices[key] = Device(key, str(name), model, reported)
+        catalog._readers(rows, doors or [], checked)
         for door in doors or []:
             catalog._door_usage(door)
         for row in rows:
@@ -316,10 +379,10 @@ class PortCatalog:
         # Modules can be nested in slave_devices, separate rows with a parent
         # reference, or both. Their actions may be stored on the controller.
         rows = list(_devices(devices))
-        parents = {_ref(row): _parent(row) for row in rows if _parent(row)}
-        controllers = {_ref(row) for row in rows if row.get("trigger_actions") is not None}
+        parents = {device_key(_ref(row)): _parent(row) for row in rows if _parent(row)}
+        controllers = {device_key(_ref(row)) for row in rows if row.get("trigger_actions") is not None}
         for key in self.devices:
-            if key in self.readers:
+            if key in self.reader_info:
                 continue
             current, seen = key, set()
             while current in parents and current not in seen:
@@ -352,7 +415,7 @@ def read_ports(client, cancelled):
         except BioStarError as exc:
             if "device is not connected to biostar" not in str(exc).casefold():
                 raise
-            failures.add(_ref(row))
+            failures.add(device_key(_ref(row)))
             return row
 
     full_doors = []
@@ -367,11 +430,14 @@ def read_ports(client, cancelled):
         if "relay_output_id" not in row and _ref(row) not in offline_doors:
             raise BioStarError(f"Trūkst slēdzenes konfigurācijas durvīm ID {_ref(row)}.")
         full_doors.append(row)
+    # Resolve door-only type information before requesting physical hardware details.
+    readers = PortCatalog.from_rows(devices, full_doors).reader_info
     full_devices = []
     for row in devices:
         if cancelled.is_set():
             return None
-        if device_model(row) != WIEGAND and not _parent(row) and (row.get("trigger_actions") is None or not device_model(row)):
+        if (device_key(_ref(row)) not in readers and not _parent(row)
+                and (row.get("trigger_actions") is None or not device_model(row))):
             detail = detail_or_summary(row, client.device, offline)
             row = {**row, **detail}
         full_devices.append(row)
