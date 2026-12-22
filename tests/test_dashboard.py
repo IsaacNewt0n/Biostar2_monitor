@@ -256,3 +256,24 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(w.selected_guard_door(), selected)
         self.assertIsNone(w.poll_job)
         self.assertIn("Ik sekundi", w.status.text())
+
+    def test_reader_filter_uses_one_inventory_for_flat_and_tree_views(self):
+        w = self.window
+        w.tabs.setCurrentWidget(w.devices)
+        self.assertEqual(w.device_count.text(), "5")
+        w.readers_only.click()
+        self.assertCountEqual(self.visible(w.devices, 1), ["21001", "21002"])
+        self.assertIn("Wiegand · W1 · Izeja · Darbnīca", self.visible(w.devices, 3))
+        w.search.setText("wiegand 21002")
+        self.assertEqual(self.visible(w.devices, 1), ["21002"])
+        w.tabs.setCurrentWidget(w.modules)
+        w.on_snapshot(read_snapshot(self.demo))
+        tree = w.modules
+        self.assertFalse(tree.nodes["21002"].isHidden())
+        self.assertTrue(tree.nodes["21001"].isHidden())
+        self.assertTrue(tree.nodes["11002"].isExpanded())
+        self.assertTrue(tree.nodes["11001"].isExpanded())
+        self.assertTrue(tree.nodes["11003"].isHidden())
+        self.assertIn("Wiegand", tree.nodes["21002"].toolTip(0))
+        w.reset()
+        self.assertFalse(w.readers_only.isChecked())

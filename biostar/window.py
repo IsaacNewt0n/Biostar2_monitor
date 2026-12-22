@@ -95,7 +95,12 @@ class MonitorWindow(QMainWindow):
         for index, width in enumerate((158, 158, 105, 230, 144, 78, 214)):
             self.events.setColumnWidth(index, width)
         header.setStretchLastSection(True)
-        self.devices = self.table(["Ierīce", "ID", "Statuss"])
+        self.devices = self.table(["Ierīce", "ID", "Statuss", "Modelis un pieslēgums"])
+        device_header = self.devices.horizontalHeader()
+        device_header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        for column, width in enumerate((320, 130, 162)):
+            self.devices.setColumnWidth(column, width)
+        device_header.setStretchLastSection(True)
         self.tabs.addTab(self.events, "Notikumu žurnāls")
         self.tabs.addTab(self.devices, "Ierīces")
         self.modules = ModuleTree()
@@ -112,6 +117,11 @@ class MonitorWindow(QMainWindow):
         filters = QWidget()
         tools = QHBoxLayout(filters)
         tools.setContentsMargins(0, 0, 0, 3)
+        self.readers_only = QCheckBox("Tikai Wiegand")
+        self.readers_only.setToolTip("Rādīt tikai Wiegand lasītājus un to vietu ierīču kokā")
+        self.readers_only.setVisible(False)
+        self.readers_only.toggled.connect(self.filter_overview)
+        tools.addWidget(self.readers_only)
         tools.addWidget(self.category)
         tools.addWidget(self.search)
         self.tabs.setCornerWidget(filters)
@@ -439,6 +449,7 @@ class MonitorWindow(QMainWindow):
         self.doors_missing = self.more_events = self.guard_has_data = False
         self.search.clear()
         self.category.setCurrentIndex(0)
+        self.readers_only.setChecked(False)
         self.modules.reset_data()
         self.tabs.setCurrentIndex(0)
         self.guard_search.clear()
@@ -640,6 +651,7 @@ class MonitorWindow(QMainWindow):
                 self.on_error("Sesija beigusies. Pieslēdzies vēlreiz.", True)
         if self.client is client and not dialog.picker.loading:
             self.checked_ports = self.port_catalog = dialog.picker.catalog
+            self.show_devices()
         if accepted and self.client is client:
             selection = dialog.selection()
             self.guard_selection = None if selection == names.keys() else selection
@@ -877,11 +889,15 @@ class MonitorWindow(QMainWindow):
         journal = table is self.events
         self.search.setPlaceholderText("Meklē žurnālā…" if journal else "Ierīce, ID vai statuss…")
         self.category.setVisible(journal)
+        readers_only = not journal and self.readers_only.isChecked()
+        self.readers_only.setVisible(not journal)
+        self.readers_only.setText(f"Tikai Wiegand ({len(self.port_catalog.reader_info)})")
         key = self.category.currentData() if journal else ""
         query = self.search.text().strip().casefold()
         if table is self.modules:
-            self.search.setPlaceholderText("Ierīce, ID vai spaile…")
-            count = table.display(self.port_catalog, self.guard_settings, self.guard_names(), query)
+            self.search.setPlaceholderText("Ierīce, ID vai spaile")
+            count = table.display(self.port_catalog, self.guard_settings, self.guard_names(), query,
+                                  readers_only=readers_only)
             self.result_count.setText(f"Ierīces  {count} / {len(self.port_catalog.devices)}")
             return
         visible = 0
@@ -891,24 +907,45 @@ class MonitorWindow(QMainWindow):
                 continue
             text, group, tone = data
             matches = not key or key == group or (key == "alarms" and group == "doors" and tone == "danger")
-            show = matches and query in text
+            if journal:
+                show = matches and query in text
+            else:
+                show = (not readers_only or group == "reader") and all(word in text for word in query.split())
             table.setRowHidden(row, not show)
             visible += int(show)
         suffix = "  ·  jaunākie ieraksti" if journal and self.more_events else ""
         self.result_count.setText(f"Rindas  {visible} / {table.rowCount()}{suffix}" if self.client else "")
 
-    def show_devices(self, devices):
-        rows = []
-        tones = []
-        for device in devices:
-            status = device.get("status")
-            label, tone = DEVICE_STATUS.get(str(status), (display_ref(status), "muted"))
-            rows.append((display_ref(device.get("name")), display_ref(device.get("id")), label))
+    def show_devices(self):
+        # Both views must include nested and door-only readers, once per ID.
+        catalog = self.port_catalog
+        rows, tones = [], []
+        for key, device in catalog.devices.items():
+            status = catalog.statuses.get(key)
+            label, tone = DEVICE_STATUS.get(status, (display_ref(status), "muted"))
+            info = catalog.reader_info.get(key)
+            model = device.model.name if device.model else "Nezināms modelis"
+            detail = f"Wiegand · {info.summary}" if info else model
+            rows.append((device.display_name, key, label, detail))
             tones.append(tone)
         self.populate(self.devices, rows)
         for index, (cells, tone) in enumerate(zip(rows, tones)):
-            self.devices.item(index, 0).setData(Qt.ItemDataRole.UserRole, (" ".join(cells).casefold(), "", tone))
+            key = cells[1]
+            info = catalog.reader_info.get(key)
+            group = "reader" if info else ""
+            text = " ".join(cells).casefold()
+            self.devices.item(index, 0).setData(Qt.ItemDataRole.UserRole, (text, group, tone))
             self.devices.item(index, 2).setForeground(QColor(COLORS[tone]))
+            detail = self.devices.item(index, 3)
+            detail.setForeground(QColor(COLORS["ok" if info else "muted"]))
+            device = catalog.devices[key]
+            self.devices.item(index, 0).setToolTip(device.name)
+            hint = info.description if info else cells[3]
+            if device.reported_type:
+                hint += f"\nBioStar tips · {device.reported_type}"
+            if key in catalog.parents:
+                hint += f"\nPieslēgums pie #{catalog.parents[key]}"
+            detail.setToolTip(hint)
         self.device_count.setText(str(len(rows)))
         self.online_count.setText(str(tones.count("ok")))
 
@@ -935,7 +972,7 @@ class MonitorWindow(QMainWindow):
         if result.type_names is not None:
             self.type_names = result.type_names
         if result.devices is not None:
-            self.show_devices(result.devices)
+            self.show_devices()
         self.doors_missing = result.doors is None
         if result.events is not None:
             self.guard_has_data = True
