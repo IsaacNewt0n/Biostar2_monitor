@@ -198,11 +198,14 @@ class DashboardTest(unittest.TestCase):
         tree = w.modules
         module = tree.nodes["11002"]
         self.assertIs(module.parent(), tree.nodes["11001"])
-        self.assertEqual(module.childCount(), 18)
+        self.assertEqual(module.childCount(), 20)
+        self.assertIs(tree.nodes["21001"].parent(), module)
+        self.assertIn("Wiegand", tree.nodes["21001"].text(0))
+        self.assertEqual(tree.nodes["21002"].text(3), "W1 · Izeja · Darbnīca")
         w.search.setText("11002 out1")
         self.assertTrue(module.isExpanded())
         self.assertTrue(tree.nodes["11003"].isHidden())
-        visible = [module.child(i) for i in range(18) if not module.child(i).isHidden()]
+        visible = [module.child(i) for i in range(module.childCount()) if not module.child(i).isHidden()]
         self.assertEqual([item.text(0) for item in visible], ["OUT1"])
         self.assertIn("Sirēna", visible[0].text(3))
         w.search.clear()

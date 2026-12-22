@@ -58,6 +58,7 @@ class SirenPickerTest(unittest.TestCase):
     def test_device_specific_noneditable_choices_and_disabled_busy_ports(self):
         self.assertFalse(self.picker.output.isEditable())
         self.assertFalse(self.picker.device.isEditable())
+        self.assertEqual(self.picker.device.findData("21001"), -1)
         self.assertEqual(self.picker.device.currentData(), "11002")
         self.assertEqual(self.picker.output.count(), 10)
         self.assertTrue(self.item("OUT1").isEnabled())

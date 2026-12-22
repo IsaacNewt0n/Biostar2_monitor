@@ -33,6 +33,10 @@ Atver cilni **Kontrolieri un moduļi**. Izvērs bultiņu pie kontroliera un pēc
 
 Koks izmanto BioStar sarakstu datus un sesijā pārbaudītās piesaistes. Saikni nosaka pēc `parent_device_id` un `slave_devices`. Ja saikne nav zināma, ierīce redzama atsevišķi. **Nav zināmas piesaistes** nenozīmē, ka spaile fiziski ir brīva. Sirēnas rinda rāda Monitor iestatījumu. Šajā cilnē var tikai skatīt datus.
 
+### Wiegand lasītāji
+
+Monitor atpazīst Wiegand ierīču tipus un virtuālo lasītāju nosaukumus, piemēram, `(S) Vārti IN 0` un `(S) Vārti OUT 1`. Durvju `entry_device_id` un `exit_device_id` nosaka piesaisti un virzienu. Porta numuram izmanto `wiegand_port`, ja tas pieejams. No nosaukuma secinātos datus apzīmē ar **pēc nosaukuma**. Lasītāja W1 un kontroliera OUT1 ir atšķirīgas pieslēgvietas. Lasītājus nevar izvēlēties sirēnas vadībai. Konkrētu ražotāja modeli no nosaukuma IN vai OUT noteikt nevar.
+
 ## Savienojuma tests bez sertifikāta pārbaudes
 
 Atver lietotni kā parasti. Pieslēgšanās panelī atzīmē **Tests bez sertifikāta pārbaudes**, ievadi testa servera HTTPS adresi un spied **Pieslēgties**.

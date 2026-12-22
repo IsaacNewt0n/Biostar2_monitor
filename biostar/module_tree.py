@@ -74,8 +74,10 @@ class ModuleTree(QTreeWidget):
                 if model.aux:
                     summary += f"    AUX IN {model.aux}"
             issue = catalog.error or catalog.unavailable.get(key) or catalog.partial.get(key)
+            if key in catalog.readers:
+                summary = catalog.readers[key]
             if issue:
-                summary = "Nepilnīgi dati · " + issue
+                summary = "Nepilnīgi dati · " + issue + " · " + summary
             title = device.title.removesuffix(f" · #{key}")
             node = QTreeWidgetItem([title, key, status, summary])
             node.setForeground(2, QColor(COLORS[tone]))

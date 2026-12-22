@@ -125,3 +125,16 @@ class PortsTest(unittest.TestCase):
             client.device("2/invalid")
         with self.assertRaises(BioStarError):
             client.device("24")
+
+    def test_virtual_reader_names_and_explicit_door_direction(self):
+        rows = [{"id": 8, "model": "DM20"},
+                {"id": 9, "name": "(S) 58.RK   Vārti IN  0 (9)", "parent_device_id": {"id": 8}},
+                {"id": 10, "name": "(S) 58.RK Vārti OUT 1"},
+                {"id": 11, "name": "Vārti OUT 1"},
+                {"id": 12, "model": "CS40", "name": "(S) Vārti IN 0"}]
+        catalog = PortCatalog.from_rows(rows, [{"id": 4, "name": "Vārti", "exit_device_id": {"id": 9}}])
+        self.assertEqual(set(catalog.readers), {"9", "10"})
+        self.assertEqual(catalog.parents["9"], "8")
+        self.assertIn("W0 (pēc nosaukuma) · Izeja · Vārti", catalog.readers["9"])
+        self.assertIn("W1 (pēc nosaukuma) · Izeja", catalog.readers["10"])
+        self.assertFalse(list(catalog.devices["9"].ports()))
