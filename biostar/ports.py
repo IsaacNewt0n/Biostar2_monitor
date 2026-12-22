@@ -133,6 +133,8 @@ def _devices(rows, parent=""):
 class PortCatalog:
     devices: dict[str, Device] = field(default_factory=dict)
     occupied: dict[Port, str] = field(default_factory=dict)
+    parents: dict[str, str] = field(default_factory=dict)
+    statuses: dict[str, str] = field(default_factory=dict)
     preferred: dict[str, str] = field(default_factory=dict)
     unavailable: dict[str, str] = field(default_factory=dict)
     partial: dict[str, str] = field(default_factory=dict)
@@ -240,6 +242,10 @@ class PortCatalog:
             if not key:
                 catalog._uncertain("")
                 continue
+            if _parent(row):
+                catalog.parents[key] = _parent(row)
+            if row.get("status") is not None:
+                catalog.statuses[key] = str(row["status"])
             model = device_model(row)
             if checked and key in checked.devices:
                 old_model = checked.devices[key].model
