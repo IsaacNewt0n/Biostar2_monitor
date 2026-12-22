@@ -16,9 +16,11 @@ class Snapshot:
     errors: dict[str, str]
     type_names: dict[int, str] | None = None
     more_events: bool = False
+    requested_at: datetime | None = None
 
 
 def read_snapshot(client, *, load_types=False):
+    requested_at = datetime.now(timezone.utc)
     errors = {}
 
     def fetch(label, read):
@@ -47,4 +49,4 @@ def read_snapshot(client, *, load_types=False):
             raise
         except BioStarError:
             names = {}
-    return Snapshot(client, devices, events, doors, observed, errors, names, more)
+    return Snapshot(client, devices, events, doors, observed, errors, names, more, requested_at)

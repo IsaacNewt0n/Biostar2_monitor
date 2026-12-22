@@ -2,13 +2,13 @@ import os
 import unittest
 from datetime import timedelta
 from time import monotonic
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from biostar.api import BioStarError, SessionExpired
 from biostar.guard import CLOSED, FORCED, HELD, HELD_ALARM, OPENED, GuardDoorSettings
@@ -67,6 +67,82 @@ class DashboardTest(unittest.TestCase):
         self.assertFalse(w.search.text())
         self.assertFalse(w.events.rowCount())
         self.assertFalse(w.guard_window.isVisible())
+
+    def arm_demo_sdk(self):
+        w = self.window
+        self.demo.set_door_sensor("2", CLOSED)
+        w.guard_settings["2"] = GuardDoorSettings(siren_port=Port("11002", "RLY", 1))
+        w.on_snapshot(read_snapshot(self.demo))
+        w.guard.selectRow(self.visible(w.guard, 0).index("2"))
+        w.sdk_button.click()
+        self.wait_for(lambda: not w.sirens.pending)
+        self.assertIn("2", w.sirens.routes, w.sirens.status.text())
+
+    def test_sdk_demo_alarms_close_and_reset(self):
+        w = self.window
+        self.demo.door_command = Mock()
+        w.sirens.sdk.connect = Mock()
+        w.sirens.sdk.pulse = Mock()
+        self.arm_demo_sdk()
+        self.assertEqual(w.sirens.demo_pulses, 0)
+        self.demo.set_door_sensor("2", FORCED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertEqual(w.sirens.demo_pulses, 1)
+        self.demo.set_door_sensor("2", CLOSED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.demo.set_door_sensor("2", OPENED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertEqual(w.sirens.demo_pulses, 1)
+        w.guard_states["2"].start_alarm(HELD, w.guard_states["2"].opened_at)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertEqual(w.sirens.demo_pulses, 2)
+        w.guard_states["2"].clear_alarms()
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertEqual(w.sirens.demo_pulses, 2)
+        w.sirens.sdk.connect.assert_not_called()
+        w.sirens.sdk.pulse.assert_not_called()
+        self.demo.door_command.assert_not_called()
+        w.sdk_button.click()
+        self.assertFalse(w.sirens.routes)
+
+    def test_sdk_conflict_disarms_before_new_pulse(self):
+        w = self.window
+        self.arm_demo_sdk()
+        self.demo.doors["1"]["relay_output_id"] = {"device_id": 11002, "relay_index": 1}
+        self.demo.set_door_sensor("2", FORCED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertFalse(w.sirens.routes)
+        self.assertEqual(w.sirens.demo_pulses, 0)
+
+    def test_sdk_worker_with_simulated_client_skips_slow_snapshot_and_disarms_on_error(self):
+        w = self.window
+        w.timer.stop()
+        client = Mock(wraps=self.demo)
+        self.demo.set_door_sensor("2", CLOSED)
+        w.guard_settings["2"] = GuardDoorSettings(siren_port=Port("11002", "RLY", 1))
+        w.on_snapshot(read_snapshot(client))
+        w.guard.selectRow(self.visible(w.guard, 0).index("2"))
+        sdk = w.sirens.sdk = Mock()
+        with patch("biostar.sdk_sirens.QFileDialog.getOpenFileName", return_value=("test.dll", "")), \
+                patch("biostar.sdk_sirens.QInputDialog.getText", return_value=("192.0.2.1", True)), \
+                patch("biostar.sdk_sirens.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
+            w.sdk_button.click()
+        self.wait_for(lambda: not w.sirens.pending)
+        sdk.connect.assert_called_once_with("test.dll", 11001, "192.0.2.1")
+        self.demo.set_door_sensor("2", FORCED)
+        delayed = read_snapshot(client)
+        delayed.requested_at -= timedelta(seconds=5)
+        w.on_snapshot(delayed)
+        sdk.pulse.assert_not_called()
+        target = w.sirens.routes["2"]
+        w.on_snapshot(read_snapshot(client))
+        self.wait_for(lambda: not w.sirens.pulses)
+        sdk.pulse.assert_called_once_with(target)
+        sdk.pulse.side_effect = BioStarError("Test failure")
+        w.on_snapshot(read_snapshot(client))
+        self.wait_for(lambda: not w.sirens.routes)
+        self.assertIn("Test failure", w.sirens.status.text())
+        client.door_command.assert_not_called()
 
     def test_guard_filters_preserve_alarms_and_never_target_a_hidden_selection(self):
         w = self.window

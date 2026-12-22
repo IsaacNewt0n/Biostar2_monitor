@@ -39,7 +39,7 @@ class SirenPicker(QFrame):
         layout.setSpacing(9)
         layout.addWidget(_label("SIRĒNAS ATZĪME MONITOR", "brand"))
         layout.addWidget(_label(
-            "Monitor neieslēdz releju vai izeju.\nSirēnas darbību iestati BioStar → Door → Alarm.",
+            "Atzīme viena pati neieslēdz releju. Vadībai izmanto «SDK sirēna…» vai BioStar → Door → Alarm.",
         ))
         self.device = _combo("Sirēnas ierīce")
         layout.addWidget(self.device)
