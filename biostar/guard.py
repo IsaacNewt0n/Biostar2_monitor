@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from .ports import Port
+
 
 OPENED, CLOSED = 0x5200, 0x5300
 FORCED, HELD = 0x5400, 0x5500
@@ -27,7 +29,7 @@ FORCED_EVENT_LABELS = {
 class GuardDoorSettings:
     location: str = ""
     notifications: frozenset[int] = frozenset(ALARM_LABELS)
-    siren_output: str = "OUT1"
+    siren_port: Port | None = None
     held_seconds: int = 45
     reset_on_close: bool = False
 

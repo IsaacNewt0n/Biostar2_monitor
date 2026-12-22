@@ -201,6 +201,15 @@ class BioStarClient:
             raise BioStarError("Nederīgs durvju ID.")
         return f"/api/doors/{door_id}"
 
+    def device(self, device_id):
+        if not isinstance(device_id, str) or not device_id.isascii() or not device_id.isdecimal():
+            raise BioStarError("Nederīgs ierīces ID.")
+        body, _ = self._request(f"/api/devices/{device_id}")
+        device = body.get("Device")
+        if not isinstance(device, dict) or str(device.get("id")) != device_id:
+            raise BioStarError("BioStar neatgrieza izvēlētās ierīces konfigurāciju.")
+        return device
+
     def door(self, door_id):
         body, _ = self._request(self._door_path(door_id))
         door = body.get("Door")

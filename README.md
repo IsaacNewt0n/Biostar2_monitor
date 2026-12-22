@@ -61,8 +61,6 @@ Ar **Neatļautas atvēršanas vēsture…** atver BioStar notikumu vēsturi par 
 
 Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugāmās durvis. Iezīmējot rindu, vari norādīt atrašanās vietu, izvēlēties paziņojumu veidus un iestatīt **Atvērtu durvju aizturi** no 30 līdz 60 sekundēm. Noklusējums ir 45 sekundes. Nospied **Lietot**, lai apstiprinātu. Iestatījumi ir spēkā līdz atvienošanās brīdim.
 
-Katrai durvij var mainīt **Sirēnas izeja** vērtību. Noklusējums ir `OUT1`. Monitor rāda šo apzīmējumu tabulā un trauksmes paziņojumā. Fiziskās izejas piesaisti, darbību un aizturi iestata BioStar.
-
 Monitor sāk atskaiti no atvēršanas notikuma laika vai no brīža, kad pirmoreiz konstatē atvērtu sensoru bez atvēršanas notikuma. Kolonnā **Taimeris** redzamas atlikušās sekundes un iestatītā aizture. Ja durvis termiņā paliek atvērtas, Monitor pievieno trauksmi **Pārāk ilgi atvērtas**. Ja BioStar par šīm pašām durvīm jau ziņojis par ilgstošu atvēršanu, Monitor rāda vienu šāda veida trauksmi. **Neatļauta atvēršana** parādās, kad Monitor saņem attiecīgo BioStar notikumu.
 
 Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
@@ -76,6 +74,30 @@ Ja manuālā atiestatīšana apklusina fizisko sirēnu, sadaļā **Izvēlēties 
 Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt**, lai pārbaudītu atskaiti. Nospied **Aizvērt** pirms termiņa, lai pārbaudītu atskaites atcelšanu, vai pēc termiņa, lai pārbaudītu trauksmes noņemšanu. **Atvērt piespiedu kārtā** rada tūlītēju simulētu BioStar trauksmes notikumu. Kamēr atvērts durvju vadības dialogs, apsardzes taimeri un datu atjaunošana turpinās. Monitor izpilda durvju komandas un pārskata pieprasījumus secīgi. Ja komandas apstiprināšanas laikā sākas atjaunošana, dialogs paziņo, ka komanda nav nosūtīta.
 
 Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai automātisko atiestatīšanu, atver durvis piespiedu kārtā un aizver tās. Blakus vadības pogām stāvoklis mainās no **Sirēna skan** uz **Sirēna klusa**, kad BioStar demonstrācijas klients pieņem atiestatīšanas komandu.
+
+### Sirēnas pieslēguma izvēle
+
+1. Atver **Apsardze… → Izvēlēties durvis…** un iezīmē durvju rindu.
+2. Sadaļā **Sirēnas pieslēgums** izvēlies ierīci pēc modeļa, nosaukuma un ID. Monitor vispirms parāda durvīm piesaistīto moduli, ja to var noteikt pēc API datiem.
+3. Izvēlies izeju vai releju un spied **Lietot**. Piemēram, `OUT1 · #11002` un `OUT1 · #11003` ir divu dažādu moduļu spailes. Ieejas izmanto sensoriem un pogām. Tās redzamas lietojuma tabulā, bet sirēnai tās izvēlēties nevar.
+4. Lai atbrīvotu Monitor piesaisti citām durvīm, izvēlies iepriekšējās durvis un spied **Noņemt**. Meklēšana vai uzraudzības atzīmes noņemšana pati par sevi piesaisti neatbrīvo.
+
+| Modelis | Ieejas | Izejas | Releji |
+| --- | --- | --- | --- |
+| DM‑20 | 8 | `OUT0`–`OUT5` | `RLY0`–`RLY3` |
+| CS‑40 | 8 un 2 AUX | `OUT0`–`OUT7` | `RLY0`–`RLY3` |
+| CS‑20, DI‑24 | 6 un 3 AUX | `OUT0`–`OUT5` | 4, no tiem `RLY1` un `RLY3` paredzēti slēdzenēm |
+| OM‑120 | 2 AUX | — | 12 |
+| IM‑120 | 12 un 2 AUX | — | 2 |
+| Secure I/O 2 | 2 | — | 1 |
+
+Rosslare AY‑12K ir Wiegand lasītājs. Sirēnas pieslēgumam izvēlies kontrolieri vai moduli. Ja Monitor neatpazīst modeli, pieslēgvietas šai ierīcei nevar izvēlēties.
+
+Monitor bloķē citu durvju sirēnām izvēlētās spailes šajā sesijā un atpazītās BioStar piesaistes, piemēram, slēdzenes releju, ierīces darbību vai Wiegand skaņas un LED izeju. Aizņemtās spailes izvēlnē ir pelēkas ar norādītu iemeslu. Monitor nolasa datus, atverot iestatījumus, un pārbauda tos atkārtoti pirms jaunas piesaistes apstiprināšanas. Ja pārbaude neizdodas, jaunu piesaisti nevar saglabāt.
+
+**Pārbaudes robežas.** Monitor redz tikai kontam pieejamos API laukus. Pārbaudi BioStar arī zonu darbības, citus lietojumus un fizisko vadojumu. Monitor piesaiste ir spēkā līdz atvienošanai un parādās apsardzes tabulā un trauksmes paziņojumos. Tā nerezervē spaili serverī un nemaina kontroliera darbības. Īstā pieslēgumā izeju izvēlies pats. Demonstrācijā katram no trim moduļiem jau izvēlēta sava `OUT1`. Izvēloties **Darbnīcu** un tad CS‑40, var redzēt citas sirēnas, darbības un slēdzenes aizņemtās spailes.
+
+[Suprema ierīču specifikācijas](https://github.com/supremainc/docs/tree/b912d13003b4547c45a8293c1290f691ad51d34c/static/specs) · [DM‑20 spailes](https://github.com/supremainc/docs/blob/b912d13003b4547c45a8293c1290f691ad51d34c/static/img/en/device/name-function-each-part-dm20.svg) · [CS‑40 spailes](https://github.com/supremainc/docs/blob/b912d13003b4547c45a8293c1290f691ad51d34c/static/img/device/product-part-cs40.svg) · [Suprema SDK releju indeksu tabula](https://github.com/supremainc/docs/blob/b912d13003b4547c45a8293c1290f691ad51d34c/i18n/en/docusaurus-plugin-content-docs-developer/current/biostar_sdk/configuration_api.mdx#L1995-L2040)
 
 ### Fiziskā sirēna BioStar 2.9.10
 
@@ -96,11 +118,12 @@ Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai autom
 | Pieprasījums | Izmantošana |
 | --- | --- |
 | `GET /api/devices`, `GET /api/doors` | Ierīču un durvju saraksti ar `limit` un `offset` |
+| `GET /api/devices/{id}`, `GET /api/doors/{id}` | Papildu konfigurācijas dati pieslēgvietu pārbaudei, ja to trūkst sarakstos |
 | `POST /api/events/search` | 24 stundu žurnāls un atsevišķs vēstures pieprasījums. Laikus nosūta UTC un kārto no jaunākā |
 | `GET /api/event_types?setting_all=true` | Vienreiz pieslēdzoties ielādē papildu nosaukumus. Ja katalogs nav pieejams, pamata žurnāls turpina darboties |
 | `POST /api/doors/{id}/clear_alarm` | Esošā manuālās un automātiskās atiestatīšanas komanda. Ja API neapstiprina komandu, Monitor rāda kļūdu |
 
-Suprema [BioStar 2 izlaiduma piezīmes](https://github.com/supremainc/biostar2-docs/blob/main/i18n/en/docusaurus-plugin-content-docs/current/revision/2714.mdx#L24) apraksta notikumu kārtošanu. [Ierīču lapošanas](https://github.com/nizami21/laravel-biostar2/blob/94850836a1dd7d561abac06bf3425267df6bb3ad/src/Resources/DeviceResource.php#L20-L26) un [notikumu kataloga](https://github.com/JonasDeBoeck/Access-Control-System/blob/50a0999c88dcda1da5946f3f24098d3cb69a3c3d/src/variables.js#L700-L735) pieprasījumi salīdzināti ar publiskiem integrāciju piemēriem. Precīzos laukus un atļaujas pārbauda konkrētās BioStar 2.9.10 instalācijas Swagger dokumentācijā. Servera piekļuves datus ievada tikai savas instalācijas pieslēgšanās formā.
+Suprema [BioStar 2 izlaiduma piezīmes](https://github.com/supremainc/biostar2-docs/blob/main/i18n/en/docusaurus-plugin-content-docs/current/revision/2714.mdx#L24) apraksta notikumu kārtošanu. [Ierīču lapošanas](https://github.com/nizami21/laravel-biostar2/blob/94850836a1dd7d561abac06bf3425267df6bb3ad/src/Resources/DeviceResource.php#L20-L26) un [notikumu kataloga](https://github.com/JonasDeBoeck/Access-Control-System/blob/50a0999c88dcda1da5946f3f24098d3cb69a3c3d/src/variables.js#L700-L735) pieprasījumi salīdzināti ar publiskiem integrāciju piemēriem. Pieslēgvietu pārbaude izmanto publiskos [ierīču darbību un Wiegand](https://github.com/cacayue/biostar1_tadapter/blob/55a1e3749ccd131ac7a5eb356c0792e404b68f1e/DeviceCollectionResponse.cs#L417-L510) un [durvju releju](https://github.com/SeifMortada/Suprema-App/blob/d813659c30247d508cedc9441017105f7fab6a10/app/src/main/java/com/seifmortada/applications/suprema/data/remote/response/DoorsDataClasses.kt#L79-L89) datu piemērus. Precīzos laukus un atļaujas pārbauda konkrētās BioStar 2.9.10 instalācijas Swagger dokumentācijā. Servera piekļuves datus ievada tikai savas instalācijas pieslēgšanās formā.
 
 Bezsaistes testi izmanto demonstrāciju un simulētas API atbildes. Pēc atkarību uzstādīšanas palaid tos projekta mapē.
 
@@ -119,6 +142,8 @@ Bezsaistes testi izmanto demonstrāciju un simulētas API atbildes. Pēc atkarī
 | `biostar/snapshot.py` | Datu ielāde un atsevišķu pieprasījumu kļūdas |
 | `biostar/overview.py` | Notikumu nosaukumi, kodi un meklēšanas lauki |
 | `biostar/guard.py` | Sensora stāvokļi, taimeri un aktīvās trauksmes |
+| `biostar/guard_selection.py`, `biostar/siren_picker.py` | Durvju iestatījumi un sirēnas pieslēgvietas izvēle |
+| `biostar/ports.py` | Modeļu pieslēgvietas un aizņemtības pārbaude |
 | `biostar/guard_history.py` | Neatļautas atvēršanas vēsture |
 | `biostar/theme.py`, `biostar/widgets.py`, `biostar/icons/` | Saskarnes vizuālais stils, ikonas un kopīgie elementi |
 | `biostar/demo.py` | Bezsaistes parauga dati |
