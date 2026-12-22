@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from math import ceil
 
-from PySide6.QtCore import QEasingCurve, QThreadPool, QTimer, Qt, QVariantAnimation
+from PySide6.QtCore import QThreadPool, QTimer, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
@@ -156,13 +156,6 @@ class MonitorWindow(QMainWindow):
         self.guard_open_count = metric(summary, "Atvērtas durvis", "open", "warning")
         self.guard_alarm_count = metric(summary, "Aktīvās trauksmes", "alarm", "danger")
         guard_layout.addLayout(summary)
-        self.guard_pulse = QVariantAnimation(self, duration=460)
-        self.guard_pulse.setStartValue(QColor("#ffaca5"))
-        self.guard_pulse.setEndValue(QColor("#ff7f77"))
-        self.guard_pulse.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self.guard_pulse.valueChanged.connect(
-            lambda color: self.guard_alarm_count.setStyleSheet(f"color: {color.name()};")
-        )
         self.guard_status = self.label("Nav savienojuma.", "muted")
         self.guard_status.setWordWrap(True)
         self.guard_notice = QFrame(objectName="guardNotice")
@@ -229,8 +222,10 @@ class MonitorWindow(QMainWindow):
         guard_layout.addWidget(self.guard_reset_status)
 
         self.timer = QTimer(self)
-        self.timer.setInterval(5_000)
-        self.timer.timeout.connect(self.reload)
+        self.poll_job = None
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.setInterval(1_000)
+        self.timer.timeout.connect(self.poll)
         self.guard_timer = QTimer(self, interval=1_000)
         self.guard_timer.timeout.connect(self.tick_guard)
         self.test_mode.setChecked(test_mode)
@@ -350,13 +345,32 @@ class MonitorWindow(QMainWindow):
         client = DemoClient()
         self.start_job(lambda: read_snapshot(client, load_types=True), "Ielādē demonstrāciju…")
 
+    def poll(self):
+        client = self.client
+        if client is None or self.job or self.poll_job:
+            return
+        if self.door_dialog and self.door_dialog.job:
+            return
+        self.poll_job = Job(lambda: read_snapshot(client))
+        self.poll_job.signals.done.connect(self.poll_done)
+        self.poll_job.signals.failed.connect(self.poll_failed)
+        self.pool.start(self.poll_job)
+
+    def poll_done(self, result):
+        if self.poll_job and self.sender() is self.poll_job.signals:
+            self.poll_job = None
+            self.on_snapshot(result)
+
+    def poll_failed(self, message, expired):
+        if self.poll_job and self.sender() is self.poll_job.signals:
+            self.poll_job = None
+            self.on_error(message, expired)
+
     def reload(self):
         if self.client and not self.job:
             # Door commands and monitoring reads share one authenticated client.
             if self.door_dialog and self.door_dialog.job:
-                self.timer.start(500)
                 return
-            self.timer.setInterval(5000)
             client = self.client
             self.start_job(lambda: read_snapshot(client), "Atjauno datus…")
 
@@ -391,6 +405,9 @@ class MonitorWindow(QMainWindow):
         self.set_busy(self.job is not None)
 
     def set_busy(self, busy):
+        # Foreground work runs on the same single worker. Ignore older reads.
+        if busy:
+            self.poll_job = None
         if self.door_dialog is not None:
             self.door_dialog.set_monitor_busy(busy)
         self.login.setVisible(self.client is None)
@@ -405,7 +422,7 @@ class MonitorWindow(QMainWindow):
         self.guard_select.setEnabled(not busy and self.client is not None)
         self.guard_history_button.setEnabled(self.client is not None)
         self.disconnect.setEnabled(not busy and self.client is not None)
-        self.progress.setVisible(busy)
+        self.progress.setVisible(busy and self.client is None)
         self.update_guard_reset()
 
     def reset(self):
@@ -413,6 +430,7 @@ class MonitorWindow(QMainWindow):
         if self.door_dialog is not None:
             self.door_dialog.end_session()
         self.guard_history.clear_session()
+        self.poll_job = None
         self.timer.stop()
         self.guard_timer.stop()
         self.events.setRowCount(0)
@@ -743,8 +761,6 @@ class MonitorWindow(QMainWindow):
             QApplication.alert(self.guard_window, 5000)
             if self.guard_sound.isChecked():
                 QApplication.beep()
-            self.guard_pulse.stop()
-            self.guard_pulse.start()
 
     def filter_guard(self):
         query = self.guard_search.text().strip().casefold()
@@ -813,11 +829,13 @@ class MonitorWindow(QMainWindow):
                          str(settings.siren_port) if settings.siren_port else "—", ""))
         rows.sort(key=lambda row: (row[3] == "—", row[1].casefold(), row[0]))
         selected = self.selected_guard_door()
-        self.guard.clearSelection()
+        # Keep the current row and scroll position stable across identical polls.
+        if selected and not any(row[0] == selected for row in rows):
+            self.guard.clearSelection()
         self.populate(self.guard, rows)
         for index, row in enumerate(rows):
             door_id = row[0]
-            if door_id == selected:
+            if door_id == selected and self.selected_guard_door() != selected:
                 self.guard.selectRow(index)
             state = self.guard_states.get(door_id)
             stale = self.guard_stale or (state and state.sensor_source == "stale")
@@ -844,8 +862,6 @@ class MonitorWindow(QMainWindow):
         self.filter_guard()
         self.guard_door_count.setText(str(len(rows)) if self.client else "—")
         self.guard_open_count.setText(str(open_count) if self.client and not self.guard_stale else "—")
-        if not alarm_count:
-            self.guard_pulse.stop()
         for counter in (self.guard_alarm_count, self.alarm_count):
             counter.setText(str(alarm_count) if self.guard_has_data else "—")
             counter.setStyleSheet("color: #ff8c91;" if alarm_count else "")
@@ -945,10 +961,11 @@ class MonitorWindow(QMainWindow):
             self.status.setText(f"Nav aktuālu datu ({affected}). {next(iter(result.errors.values()))}")
             self.status.setStyleSheet(f"color: {COLORS['warning']};")
         else:
-            self.status.setText(f"Atjaunots {result.observed_at.astimezone():%H:%M:%S}   ·   Ik pēc 5 sekundēm")
+            self.status.setText(f"Atjaunots {result.observed_at.astimezone():%H:%M:%S}   ·   Ik sekundi")
             self.status.setStyleSheet("")
         self.status.setToolTip("\n".join(f"{key} · {value}" for key, value in result.errors.items()))
-        self.timer.start()
+        if not self.timer.isActive():
+            self.timer.start()
         if not self.guard_timer.isActive():
             self.guard_timer.start()
         self.set_busy(False)

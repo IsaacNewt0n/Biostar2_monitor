@@ -57,8 +57,9 @@ class DoorDialog(QDialog):
             buttons.addWidget(button)
             self.actions[command] = button
         layout.addLayout(buttons)
-        self.timer = QTimer(self, interval=5000)
-        self.timer.timeout.connect(self.update_sensor)
+        self.sensor_job = None
+        self.timer = QTimer(self, interval=1000)
+        self.timer.timeout.connect(self.poll_sensor)
         self.refresh_doors()
         self.timer.start()
 
@@ -108,6 +109,7 @@ class DoorDialog(QDialog):
     def start_job(self, action, callback):
         if self.job is not None or self.monitor_busy or self.expired:
             return
+        self.sensor_job = None
         self.job = Job(action)
         self.job.signals.done.connect(lambda result: self.completed(callback, result))
         self.job.signals.failed.connect(self.failed)
@@ -137,6 +139,28 @@ class DoorDialog(QDialog):
         prefix = "Demonstrācija · " if isinstance(self.client, DemoClient) else ""
         self.message.setText(f"{prefix}Izvēlies durvis no saraksta.")
         self.filter_doors()
+
+    def poll_sensor(self):
+        door_id = self.selected_id()
+        if not door_id or self.job or self.sensor_job or self.expired or self.monitor_busy:
+            return
+        client = self.client
+        self.sensor_job = Job(lambda: (door_id, client.door(door_id)))
+        self.sensor_job.signals.done.connect(self.sensor_done)
+        self.sensor_job.signals.failed.connect(self.sensor_failed)
+        self.pool.start(self.sensor_job)
+
+    def sensor_done(self, result):
+        if self.sensor_job and self.sender() is self.sensor_job.signals:
+            self.sensor_job = None
+            door_id, door = result
+            if door_id == self.selected_id():
+                self.show_sensor(door)
+
+    def sensor_failed(self, message, expired):
+        if self.sensor_job and self.sender() is self.sensor_job.signals:
+            self.sensor_job = None
+            self.failed(message, expired)
 
     def update_sensor(self):
         door_id = self.selected_id()
@@ -178,4 +202,5 @@ class DoorDialog(QDialog):
     def done(self, result):
         if self.job is None:
             self.timer.stop()
+            self.sensor_job = None
             super().done(result)

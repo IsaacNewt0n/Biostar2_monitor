@@ -221,3 +221,35 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(tree.display(catalog, {}, {}, ""), 4)
         self.assertIs(tree.nodes["2"].parent(), tree.nodes["1"])
         self.assertEqual(tree.topLevelItemCount(), 3)
+
+    def test_quiet_poll_skips_slow_requests_and_ignores_disconnect(self):
+        from threading import Event
+        w = self.window
+        self.assertEqual(w.timer.interval(), 1000)
+        gate = Event()
+        original = self.demo.list_devices
+        self.demo.list_devices = Mock(side_effect=lambda: (gate.wait(4), original())[1])
+        try:
+            self.wait_for(lambda: self.demo.list_devices.called)
+            self.assertTrue(w.progress.isHidden())
+            self.assertTrue(w.guard_select.isEnabled())
+            self.assertTrue(w.disconnect.isEnabled())
+            w.poll()
+            self.assertEqual(self.demo.list_devices.call_count, 1)
+            w.disconnect.click()
+        finally:
+            gate.set()
+        self.wait_for(lambda: not w.pool.activeThreadCount())
+        self.app.processEvents()
+        self.assertIsNone(w.client)
+        self.assertFalse(w.timer.isActive())
+
+    def test_background_poll_updates_open_door_and_keeps_selection(self):
+        w = self.window
+        w.guard.selectRow(0)
+        selected = w.selected_guard_door()
+        self.demo.set_door_sensor("3", FORCED)
+        self.wait_for(lambda: FORCED in w.guard_states["3"].alarms)
+        self.assertEqual(w.selected_guard_door(), selected)
+        self.assertIsNone(w.poll_job)
+        self.assertIn("Ik sekundi", w.status.text())
