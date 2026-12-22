@@ -78,7 +78,7 @@ Ar stāvokļa filtru vai meklēšanu pēc nosaukuma, vietas un ID vari sašaurin
 
 Ar **Neatļautas atvēršanas vēsture…** atver BioStar notikumu vēsturi par pēdējām 24 stundām, 7 vai 30 dienām. Tabulā redzams vietējais laiks, durvis, durvju ID un notikuma veids. Tajā saglabājas BioStar reģistrētie neatļautas atvēršanas un tās trauksmes ieraksti arī pēc durvju aizvēršanas vai trauksmes atiestatīšanas. Ar **Atjaunot** ielādē jaunākos notikumus. Ar **Ielādēt vēl** apskati vecākus ierakstus izvēlētajā periodā. Meklēšana pēc durvju nosaukuma vai ID darbojas ielādētajos ierakstos.
 
-Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugāmās durvis. Iezīmējot rindu, vari norādīt atrašanās vietu, izvēlēties paziņojumu veidus un iestatīt **Atvērtu durvju aizturi** no 30 līdz 60 sekundēm. Noklusējums ir 45 sekundes. Nospied **Lietot**, lai apstiprinātu. Iestatījumi ir spēkā līdz atvienošanās brīdim.
+Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugāmās durvis. Iezīmējot rindu, vari norādīt atrašanās vietu, izvēlēties paziņojumu veidus un iestatīt **Monitor aizturi** no 30 līdz 60 sekundēm. Noklusējums ir 45 sekundes. Nospied **Lietot**, lai apstiprinātu. Iestatījumi ir spēkā līdz atvienošanās brīdim.
 
 Monitor sāk atskaiti no atvēršanas notikuma laika vai no brīža, kad pirmoreiz konstatē atvērtu sensoru bez atvēršanas notikuma. Kolonnā **Taimeris** redzamas atlikušās sekundes un iestatītā aizture. Ja durvis termiņā paliek atvērtas, Monitor pievieno trauksmi **Pārāk ilgi atvērtas**. Ja BioStar par šīm pašām durvīm jau ziņojis par ilgstošu atvēršanu, Monitor rāda vienu šāda veida trauksmi. **Neatļauta atvēršana** parādās, kad Monitor saņem attiecīgo BioStar notikumu.
 
@@ -94,10 +94,24 @@ Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt
 
 Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai automātisko atiestatīšanu, atver durvis piespiedu kārtā un aizver tās. Blakus vadības pogām stāvoklis mainās no **Sirēna skan** uz **Sirēna klusa**, kad BioStar demonstrācijas klients pieņem atiestatīšanas komandu.
 
-### Sirēnas pieslēguma izvēle
+### Ja Monitor rāda trauksmi, bet sirēna klusē
+
+**Monitor neieslēdz fizisko releju vai izeju.** Izvēlētā spaile ir atzīme apsardzes darbiniekam. Sirēnas ieslēgšanu iestata BioStar durvju konfigurācijā. Komanda **Atiestatīt trauksmi…** var apklusināt jau aktivizētu durvju trauksmi.
+
+Atver **Apsardze…**, iezīmē durvis un spied **Sirēnas diagnostika…**. Logs paliek piesaistīts šo durvju ID arī pēc citas rindas izvēles. Tajā redzams katra veida pēdējais Monitor novērotais brīdinājums, arī pēc aizvēršanas vai atiestatīšanas. Pārbaudi laiku, lai nesajauktu to ar agrāku gadījumu.
+
+| Avots | Ko pārbaudīt |
+| --- | --- |
+| Monitor taimeris | Pagājusi Monitor aizture. Salīdzini to ar **Held Open Time** BioStar. |
+| BioStar notikums · 21504 vai 21760 | BioStar ziņo par piespiedu vai ilgstošu atvēršanu. Pārbaudi attiecīgo **Forced Open** vai **Held Open** darbību. |
+| BioStar trauksme · 22016 vai 22528 | BioStar reģistrējis attiecīgo trauksmi. Pārbaudi darbības ierīces ID, spaili, aizturi un signālu. Šis ieraksts neapstiprina releja fizisku pārslēgšanos. |
+
+Brīdinājumi atjaunojas kopā ar apsardzes datiem. Atverot diagnostiku vai nospiežot **Atjaunot**, Monitor fonā nolasa vienu `GET /api/doors/{id}` atbildi. Tas salīdzina aizturi ar `open_timeout`, parāda sensoru un slēdzeni un salīdzina Monitor atzīmi ar atpazītajām `trigger_actions` izejām. Iestatījumi netiek mainīti. Ja BioStar neatgriež šos laukus vai modeli nevar atpazīt, pārbaudi piesaisti BioStar. Sarakstā nav iekļautas atsevišķas kontrolieru un zonu darbības. Sakritība ar kādu durvju darbību vēl neapstiprina, ka tieši šī darbība vada sirēnu.
+
+### Sirēnas atzīmes izvēle
 
 1. Atver **Apsardze… → Izvēlēties durvis…** un iezīmē durvju rindu.
-2. Sadaļā **Sirēnas pieslēgums** izvēlies ierīci pēc modeļa, nosaukuma un ID. Monitor vispirms parāda durvīm piesaistīto moduli, ja to var noteikt pēc API datiem.
+2. Sadaļā **Sirēnas atzīme Monitor** izvēlies ierīci pēc modeļa, nosaukuma un ID. Monitor vispirms parāda durvīm piesaistīto moduli, ja to var noteikt pēc API datiem.
 3. Izvēlies izeju vai releju un spied **Lietot**. Piemēram, `OUT1 · #11002` un `OUT1 · #11003` ir divu dažādu moduļu spailes. Ieejas izmanto sensoriem un pogām. Tās redzamas lietojuma tabulā, bet sirēnai tās izvēlēties nevar.
 4. Lai atbrīvotu Monitor piesaisti citām durvīm, izvēlies iepriekšējās durvis un spied **Noņemt**. Meklēšana vai uzraudzības atzīmes noņemšana pati par sevi piesaisti neatbrīvo.
 
@@ -120,9 +134,10 @@ Monitor bloķē citu durvju sirēnām izvēlētās spailes šajā sesijā un atp
 
 ### Fiziskā sirēna BioStar 2.9.10
 
-1. BioStar durvju konfigurācijā piesaisti fizisko durvju sensoru. Sadaļā **Alarm** pievieno darbības **Forced Open** un **Held Open** un iestati **Held Open Time**. Izmanto to pašu aizturi kā Monitor, ja abiem jābrīdina pēc viena sliekšņa.
-2. Katrai darbībai izvēlies DM‑20 vai CS‑40, pie kura pieslēgta sirēnas vadības izeja. Ja vadība pieejama pie **Relay**, pārbaudi sarakstā attiecīgo **Output 1**. Suprema ierīču SDK DM‑20 un CS‑40 izejas vada ar **Relay** darbību. Abu ierīču SDK kartējumā ražotāja numurētajai **OUTPUT 1** spailei atbilst `relayIndex = 5`. **Relay 1** apzīmē citu spaili. Ja Rosslare AY‑12K pieslēgts kā Wiegand lasītājs, identificē to durvju konfigurācijā kā lasītāju.
-3. Iestati darbības apturēšanas nosacījumu **Door Closed**, ja tas pieejams izvēlētajai darbībai, un pārbaudi uz testa durvīm piespiedu atvēršanu, aiztures pārsniegšanu, aizvēršanu un manuālo atiestatīšanu.
+1. BioStar sadaļā **Door** izvēlies konkrētās durvis. Pārliecinies, ka BioStar žurnālā redzama to atvēršana un aizvēršana. **Door Relay** vada slēdzeni. Atstāj to nemainītu.
+2. Sadaļā **Alarm** pie **Held Open** spied **+ Add** un iestati **Held Open Time** ilgstošai atvēršanai. Piespiedu atvēršanai darbību pievieno atsevišķi pie **Forced Open**. Ja darbība jau ir, pārbaudi to pirms citas pievienošanas.
+3. Pārbaudi DM‑20 vai CS‑40 ID, sirēnai paredzēto brīvo spaili un signālu. Piemēram, `RLY1` atbilst **Relay 1**, bet `OUT1` atbilst **Output 1**. Abas spailes var būt vienā BioStar sarakstā. Izvēlies pēc fiziskā apzīmējuma. Nelieto slēdzenes vai citas ierīces aizņemtu spaili.
+4. Ja darbībai pieejams **Add Stop Option → Door Closed**, izvēlies to, lai sirēna apklustu pēc aizvēršanas. Apstiprini ar **Apply** gan darbību, gan durvju iestatījumus. Pārbaudi kontroliera savienojumu un sinhronizāciju. Uz testa durvīm pārbaudi katru trauksmes veidu, aizvēršanu un manuālo atiestatīšanu.
 
 `BS2_RunAction` ir Suprema ierīču SDK funkcija. Monitor izmanto BioStar 2 Local API. Ieslēdzot automātisko atiestatīšanu, Monitor pēc aizvēršanas pieprasa dzēst durvju trauksmi. Kontroliera konfigurācija nosaka, vai šī komanda apklusina fizisko sirēnu. Konkrētā 2.9.10 servera portu izvēlni, sensora statusa formātu un sirēnas darbību pārbauda ar pieslēgtām iekārtām.
 
@@ -161,7 +176,8 @@ Bezsaistes testi izmanto demonstrāciju un simulētas API atbildes. Pēc atkarī
 | `biostar/snapshot.py` | Datu ielāde un atsevišķu pieprasījumu kļūdas |
 | `biostar/overview.py` | Notikumu nosaukumi, kodi un meklēšanas lauki |
 | `biostar/guard.py` | Sensora stāvokļi, taimeri un aktīvās trauksmes |
-| `biostar/guard_selection.py`, `biostar/siren_picker.py` | Durvju iestatījumi un sirēnas pieslēgvietas izvēle |
+| `biostar/guard_selection.py`, `biostar/siren_picker.py` | Durvju iestatījumi un sirēnas atzīmes izvēle |
+| `biostar/siren_check.py` | Izvēlēto durvju trauksmes un BioStar pieslēgvietu diagnostika |
 | `biostar/wiegand.py`, `biostar/module_tree.py` | Wiegand lasītāju atpazīšana un ierīču koks |
 | `biostar/ports.py` | Modeļu pieslēgvietas un aizņemtības pārbaude |
 | `biostar/guard_history.py` | Neatļautas atvēršanas vēsture |

@@ -16,6 +16,7 @@ class DemoClient:
             door["sensor_input_id"] = {"device_id": controller, "input_index": "0"}
             door["exit_button_input_id"] = {"device_id": controller, "input_index": "1"}
             door["trigger_actions"] = []
+            door["open_timeout"] = "45"
         self.doors["2"].update(entry_device_id={"id": "21001"}, exit_device_id={"id": "21002"})
         self.started = datetime.now(timezone.utc)
         self.door_events = []

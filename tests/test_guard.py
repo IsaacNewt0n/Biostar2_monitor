@@ -2,7 +2,8 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from biostar.guard import (
-    CLOSED, FORCED, FORCED_CLEAR, HELD, MAX_AUTO_RESET_ATTEMPTS, OPENED, GuardDoorSettings, update_door_states,
+    CLOSED, FORCED, FORCED_ALARM, FORCED_CLEAR, HELD, HELD_ALARM, MAX_AUTO_RESET_ATTEMPTS, OPENED,
+    GuardDoorSettings, update_door_states,
 )
 
 
@@ -62,6 +63,35 @@ class GuardStateTest(unittest.TestCase):
         self.update(doors={"1": {"sensor_status": "open"}}, seconds=5)
         self.update(doors={"1": {"sensor_status": "open"}}, seconds=10)
         self.assertEqual(self.states["1"].held_deadline(GuardDoorSettings()), self.start + timedelta(seconds=50))
+
+    def test_alarm_report_preserves_notification_time_and_most_specific_biostar_evidence(self):
+        self.update([self.event("1", OPENED)])
+        state = self.states["1"]
+        deadline = self.start + timedelta(seconds=30)
+        state.start_alarm(HELD, deadline)
+        self.assertEqual(state.reports[HELD].source, "Monitor taimeris")
+        self.update([self.event("1", HELD, 40)])
+        self.assertEqual(state.reports[HELD].source, "BioStar notikums · 21760")
+        self.update([self.event("1", HELD, 42), self.event("1", HELD_ALARM, 41)])
+        self.assertEqual(state.alarms, {HELD: deadline})
+        self.assertEqual(state.reports[HELD].source, "BioStar trauksme · 22528")
+        self.assertEqual(state.reports[HELD].timestamp, self.start + timedelta(seconds=41))
+        self.update([self.event("1", CLOSED, 43)])
+        self.assertFalse(state.alarms)
+        self.assertEqual(state.reports[HELD].code, HELD_ALARM)
+        self.update([self.event("1", OPENED, 44)])
+        state.start_alarm(HELD, self.start + timedelta(seconds=74))
+        self.assertIsNone(state.reports[HELD].code)
+
+    def test_forced_report_after_reset_is_separate_from_the_next_incident(self):
+        self.update([self.event("1", FORCED_ALARM, 2), self.event("1", FORCED, 1)])
+        state = self.states["1"]
+        self.assertEqual(state.reports[FORCED].source, "BioStar trauksme · 22016")
+        state.clear_alarms()
+        self.assertFalse(state.alarms)
+        self.assertEqual(state.reports[FORCED].code, FORCED_ALARM)
+        self.update([self.event("1", FORCED, 3)])
+        self.assertEqual(state.reports[FORCED].source, "BioStar notikums · 21504")
 
     def test_auto_reset_applies_only_to_enabled_door_after_an_alarm_and_close(self):
         events = [

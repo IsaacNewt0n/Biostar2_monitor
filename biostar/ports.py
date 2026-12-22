@@ -91,6 +91,15 @@ class Port:
         return f"{self.label} · #{self.device_id}"
 
 
+@dataclass(frozen=True)
+class DoorConnections:
+    sensor: Port | None
+    lock: Port | None
+    timeout: int | None
+    outputs: frozenset[Port]
+    actions_reported: bool
+
+
 @dataclass
 class Device:
     id: str
@@ -206,9 +215,11 @@ class PortCatalog:
             self._uncertain(device_id)
             return
         self.occupied.setdefault(port, reason)
+        return port
 
     def _actions(self, row, owner):
         actions = row.get("trigger_actions")
+        recognized = isinstance(actions, list) or (isinstance(actions, dict) and bool(actions))
         if actions and not isinstance(actions, (dict, list)):
             self._uncertain("")
         if isinstance(actions, dict):
@@ -225,11 +236,18 @@ class PortCatalog:
             output_type = str(action.get("output_type", "")).lower()
             target = action.get("output_device_id")
             if output_type in ("6", "relay"):
-                self._reserve(target, "RLY", action.get("output_relay"), owner)
+                port = self._reserve(target, "RLY", action.get("output_relay"), owner)
             elif output_type in ("7", "ttl", "output"):
-                self._reserve(target, "OUT", action.get("output_index", action.get("output_relay")), owner)
-            elif "output_relay" in action and _index(output_type) not in range(16):
-                self._uncertain(_ref(target))
+                port = self._reserve(target, "OUT", action.get("output_index", action.get("output_relay")), owner)
+            else:
+                if _index(output_type) not in range(16):
+                    recognized = False
+                    if "output_relay" in action:
+                        self._uncertain(_ref(target))
+                continue
+            if port is None:
+                recognized = False
+        return recognized and not self.error and not self.unavailable
 
     def _device_usage(self, row):
         owner = str(row.get("name") or _ref(row))
@@ -243,8 +261,9 @@ class PortCatalog:
                         index = link.get("input_index" if kind == "IN" else "output_index")
                         self._reserve(link.get("device_id"), kind, index, f"Wiegand {label} · {owner}")
 
-    def _door_usage(self, door):
+    def _door_links(self, door):
         name = str(door.get("name") or _ref(door))
+        links = {}
         for key, label, kind in (("relay_output_id", "Slēdzene", "RLY"), ("sensor_input_id", "Sensors", "IN"),
                                  ("exit_button_input_id", "Izejas poga", "IN")):
             link = door.get(key)
@@ -257,8 +276,22 @@ class PortCatalog:
             ref = link.get("device_id")
             self.preferred.setdefault(_ref(door), device_key(_ref(ref)))
             index = link.get("relay_index" if kind == "RLY" else "input_index")
-            self._reserve(ref, kind, index, f"{label} · {name}")
-        self._actions(door, f"Durvju darbība · {name}")
+            links[key] = self._reserve(ref, kind, index, f"{label} · {name}")
+        return links
+
+    def door_connections(self, door):
+        # Isolate a single door. Other doors, device rules and the lock must
+        # never count as a matching action, even on the same controller.
+        probe = PortCatalog(devices=self.devices)
+        reported = probe._actions(door, "Durvju darbība")
+        outputs = frozenset(port for port in probe.occupied if port.kind in ("RLY", "OUT"))
+        links = probe._door_links(door)
+        timeout = str(door.get("open_timeout", "")).strip()
+        return DoorConnections(
+            links.get("sensor_input_id"), links.get("relay_output_id"),
+            int(timeout) if timeout.isascii() and timeout.isdecimal() and len(timeout) <= 5 else None,
+            outputs, reported,
+        )
 
     def _readers(self, rows, doors, checked):
         # A summary, a nested slave and a door can all describe the same reader.
@@ -359,7 +392,8 @@ class PortCatalog:
                 catalog.devices[key] = Device(key, str(name), model, reported)
         catalog._readers(rows, doors or [], checked)
         for door in doors or []:
-            catalog._door_usage(door)
+            catalog._door_links(door)
+            catalog._actions(door, f"Durvju darbība · {door.get('name') or _ref(door)}")
         for row in rows:
             catalog._device_usage(row)
         if checked:
