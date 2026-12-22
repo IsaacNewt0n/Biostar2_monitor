@@ -16,6 +16,7 @@ class DemoClient:
             door["sensor_input_id"] = {"device_id": controller, "input_index": "0"}
             door["exit_button_input_id"] = {"device_id": controller, "input_index": "1"}
             door["trigger_actions"] = []
+        self.doors["2"].update(entry_device_id={"id": "21001"}, exit_device_id={"id": "21002"})
         self.started = datetime.now(timezone.utc)
         self.door_events = []
         for seconds, door_id, code in (
@@ -81,6 +82,11 @@ class DemoClient:
              ]},
             {"id": "11002", "name": "DM-20 · Darbnīca", "status": "1",
              "parent_device_id": {"id": "11001"}, "device_type_id": {"name": "DM-20"}, "trigger_actions": [],
+             "slave_devices": [
+                 {"id": "21001", "name": "(S) Darbnīca IN 0", "device_type_id": {"name": "Wiegand Reader"},
+                  "wiegand_port": 0},
+                 {"id": "21002", "name": "(S) Darbnīca OUT 1", "wiegand_port": 1},
+             ],
              "wiegand_io": {"wiegand_buzzer": {"device_id": {"id": "11002"}, "output_index": "0"}}},
             {"id": "11003", "name": "DM-20 · Noliktava", "status": "0",
              "parent_device_id": {"id": "11001"}, "device_type_id": {"name": "DM-20"}, "trigger_actions": []},

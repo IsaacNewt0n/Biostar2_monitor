@@ -93,7 +93,8 @@ class SirenPicker(QFrame):
         with QSignalBlocker(self.device):
             self.device.clear()
             for device in sorted(self.catalog.devices.values(), key=lambda dev: (dev.name.casefold(), dev.id)):
-                self.device.addItem(device.title, device.id)
+                if device.id not in self.catalog.readers:
+                    self.device.addItem(device.title, device.id)
             index = self.device.findData(target)
             if index >= 0:
                 self.device.setCurrentIndex(index)

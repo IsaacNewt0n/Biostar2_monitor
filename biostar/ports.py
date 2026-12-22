@@ -53,6 +53,10 @@ def _index(value):
     return int(number) if number.isascii() and number.isdecimal() and len(number) <= 3 else None
 
 
+WIEGAND = Model("Wiegand", 0, 0, 0)
+_READER_NAME = re.compile(r"^\s*\(S\)\s+(.+?)\s+(IN|OUT)\s+(\d{1,2})(?:\s*\(\d+\))?\s*$", re.I)
+
+
 def device_model(row):
     version = row.get("version")
     kind = row.get("device_type_id")
@@ -70,6 +74,9 @@ def device_model(row):
         model = _BY_NAME.get(_ALIASES.get(key, key))
         if model:
             return model
+    if any(_key(value) in {"WIEGAND", "WIEGANDREADER", "WIEGANDDEVICE", "WIEGANDSLAVE"}
+           for value in candidates) or _READER_NAME.fullmatch(str(row.get("name", ""))):
+        return WIEGAND
     return None
 
 
@@ -133,6 +140,7 @@ def _devices(rows, parent=""):
 class PortCatalog:
     devices: dict[str, Device] = field(default_factory=dict)
     occupied: dict[Port, str] = field(default_factory=dict)
+    readers: dict[str, str] = field(default_factory=dict)
     parents: dict[str, str] = field(default_factory=dict)
     statuses: dict[str, str] = field(default_factory=dict)
     preferred: dict[str, str] = field(default_factory=dict)
@@ -229,6 +237,35 @@ class PortCatalog:
             self._reserve(ref, kind, index, f"{label} · {name}")
         self._actions(door, f"Durvju darbība · {name}")
 
+    def _readers(self, rows, doors):
+        links = {}
+        for door in doors:
+            for field_name, direction in (("entry_device_id", "Ieeja"), ("exit_device_id", "Izeja")):
+                key = _ref(door.get(field_name))
+                if key:
+                    name = door.get("name") or _ref(door)
+                    links.setdefault(key, []).append(f"{direction} · {name}")
+        ports = {}
+        for row in rows:
+            number = _index(row.get("wiegand_port"))
+            if number is not None:
+                ports[_ref(row)] = number
+        for key, device in self.devices.items():
+            if device.model not in (WIEGAND, _BY_NAME["ROSSLAREAY12K"]):
+                continue
+            match = _READER_NAME.fullmatch(device.name)
+            number = ports.get(key)
+            source = ""
+            if number is None and match:
+                number = int(match[3])
+                source = " (pēc nosaukuma)"
+            port = f"W{number}{source}" if number is not None else "Ports nav zināms"
+            usage = " / ".join(links.get(key, []))
+            if not usage and match:
+                usage = "Ieeja" if match[2].upper() == "IN" else "Izeja"
+                usage += " (pēc nosaukuma)" if not source else ""
+            self.readers[key] = f"{port} · {usage or 'Durvis nav zināmas'}"
+
     @classmethod
     def from_rows(cls, devices, doors, *, checked=None):
         # A periodic list response may omit fields that were only present in
@@ -257,6 +294,7 @@ class PortCatalog:
                 catalog._uncertain(key)
             if not existing or not existing.model:
                 catalog.devices[key] = Device(key, str(row.get("name") or "Ierīce"), model)
+        catalog._readers(rows, doors or [])
         for door in doors or []:
             catalog._door_usage(door)
         for row in rows:
@@ -281,6 +319,8 @@ class PortCatalog:
         parents = {_ref(row): _parent(row) for row in rows if _parent(row)}
         controllers = {_ref(row) for row in rows if row.get("trigger_actions") is not None}
         for key in self.devices:
+            if key in self.readers:
+                continue
             current, seen = key, set()
             while current in parents and current not in seen:
                 seen.add(current)
@@ -331,7 +371,7 @@ def read_ports(client, cancelled):
     for row in devices:
         if cancelled.is_set():
             return None
-        if not _parent(row) and (row.get("trigger_actions") is None or not device_model(row)):
+        if device_model(row) != WIEGAND and not _parent(row) and (row.get("trigger_actions") is None or not device_model(row)):
             detail = detail_or_summary(row, client.device, offline)
             row = {**row, **detail}
         full_devices.append(row)
