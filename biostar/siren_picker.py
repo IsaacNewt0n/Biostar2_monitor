@@ -1,7 +1,7 @@
 from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QLabel, QListView, QPushButton, QTableWidget, QTableWidgetItem,
+    QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QListView, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout,
 )
 
@@ -68,9 +68,19 @@ class SirenPicker(QFrame):
         layout.addWidget(self.used, 1)
         self.note = _label()
         layout.addWidget(self.note)
+        self.confirm = QCheckBox("Piesaisti pārbaudīju BioStar")
+        layout.addWidget(self.confirm)
+        self.confirmed = set()
+        self.confirm.toggled.connect(self.confirm_choice)
         layout.addWidget(_label("Šī izvēle maina Monitor rādījumu. Fizisko izeju un pārējās darbības pārbaudi BioStar."))
         self.device.currentIndexChanged.connect(self.render)
         self.output.currentIndexChanged.connect(self.select_output)
+
+    def confirm_choice(self, checked):
+        if checked:
+            self.confirmed.add(self.chosen)
+        else:
+            self.confirmed.discard(self.chosen)
 
     def set_door(self, door_id, chosen):
         self.door_id = door_id
@@ -158,10 +168,18 @@ class SirenPicker(QFrame):
             item.setToolTip(reason)
             self.used.setItem(index, 1, item)
         warning = self.catalog.error or self.catalog.unavailable.get(key) or conflict
+        partial = self.catalog.partial.get(key)
+        with QSignalBlocker(self.confirm):
+            self.confirm.setVisible(bool(partial and self.chosen and self.chosen.device_id == key and not conflict))
+            self.confirm.setChecked(self.chosen in self.confirmed)
+            self.confirm.setEnabled(not self.loading)
         if self.loading:
             self.note.setText("Pārbauda BioStar pieslēgvietas…")
         elif warning:
             self.note.setText(f"Izvēle ierobežota. {warning}")
+        elif partial and model:
+            warning = partial
+            self.note.setText(f"{partial} Aizņemtība pārbaudīta daļēji. Pirms izvēles pārbaudi spaili BioStar.")
         elif device and not model:
             self.note.setText("Modeli nevar noteikt. Lai nepieļautu kļūdu, pieslēgvietu izvēle ir atspējota.")
         elif model and not self.output.count():

@@ -141,3 +141,48 @@ class SirenPickerTest(unittest.TestCase):
         self.dialog.apply.click()
         self.assertTrue(self.dialog.isVisible())
         self.assertIn("Slēdzene", self.dialog.count.text())
+
+    def offline_controller(self, index):
+        devices = self.demo.devices()
+        devices[index].pop("trigger_actions")
+        self.demo.list_devices = Mock(return_value=devices)
+        self.demo.device = Mock(side_effect=BioStarError("HTTP 500. Device is not connected to biostar"))
+        self.dialog.refresh_ports()
+        self.wait()
+
+    def test_unrelated_offline_device_does_not_block_dm20(self):
+        self.offline_controller(2)
+        self.assertTrue(self.picker.output.isEnabled())
+        self.assertFalse(self.item("RLY0").isEnabled())
+        self.picker.output.setCurrentIndex(self.item("OUT1").row())
+        self.assertFalse(self.picker.confirm.isVisible())
+        self.dialog.apply.click()
+        self.wait()
+        self.assertEqual(self.dialog.result(), QDialog.DialogCode.Accepted)
+
+    def test_offline_dm20_requires_confirmation_and_preserves_known_occupancy(self):
+        self.offline_controller(1)
+        self.assertFalse(self.item("RLY0").isEnabled())
+        self.assertFalse(self.item("OUT0").isEnabled())
+        self.picker.output.setCurrentIndex(self.item("OUT1").row())
+        self.dialog.apply.click()
+        self.assertTrue(self.dialog.isVisible())
+        self.assertTrue(self.picker.confirm.isVisible())
+        self.picker.confirm.click()
+        self.picker.output.setCurrentIndex(self.item("RLY1").row())
+        self.assertFalse(self.picker.confirm.isChecked())
+        self.picker.confirm.click()
+        self.dialog.apply.click()
+        self.wait()
+        self.assertEqual(self.dialog.result(), QDialog.DialogCode.Accepted)
+        self.assertEqual(self.dialog.settings["2"].siren_port, Port("11002", "RLY", 1))
+
+    def test_offline_door_during_save_requires_review(self):
+        self.picker.output.setCurrentIndex(self.item("OUT1").row())
+        self.demo.doors["3"].pop("trigger_actions")
+        self.demo.door = Mock(side_effect=BioStarError("HTTP 500. Device is not connected to BioStar"))
+        self.dialog.apply.click()
+        self.wait()
+        self.assertTrue(self.dialog.isVisible())
+        self.assertTrue(self.picker.confirm.isVisible())
+        self.assertFalse(self.item("RLY0").isEnabled())
