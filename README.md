@@ -17,7 +17,7 @@ py -m venv .venv
 3. Ievadi BioStar konta lietotājvārdu un paroli. Kontam vajadzīgas ierīču un notikumu skatīšanas tiesības.
 4. Ja servera sertifikātu izdevis uzņēmuma iekšējais CA, izvēlies uzticamu CA ķēdi PEM formātā. Adresei jāsakrīt ar sertifikātā norādīto. Lai atiestatītu izvēli, atkārtoti atver sertifikāta dialogu un atcel to.
 
-Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē līdz 200 jaunākajiem notikumiem no pēdējām 24 stundām, rāda laiku datora laika joslā un saglabā BioStar notikuma kodu. Kamēr savienojums ir aktīvs, Monitor pieprasa jaunus datus ik pēc 5 sekundēm. Poga **Atvienot** iztīra vietējo sesiju un pārskatu.
+Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē līdz 200 jaunākajiem notikumiem no pēdējām 24 stundām, rāda laiku datora laika joslā un saglabā BioStar notikuma kodu. Kamēr savienojums ir aktīvs, Monitor fonā pieprasa jaunus datus reizi sekundē bez ielādes animācijas. Ja iepriekšējais pieprasījums vēl turpinās, nākamo ciklu izlaiž. Poga **Atvienot** iztīra vietējo sesiju un pārskatu.
 
 ## Piekļuves pārskats
 
@@ -69,7 +69,7 @@ Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugām
 
 Monitor sāk atskaiti no atvēršanas notikuma laika vai no brīža, kad pirmoreiz konstatē atvērtu sensoru bez atvēršanas notikuma. Kolonnā **Taimeris** redzamas atlikušās sekundes un iestatītā aizture. Ja durvis termiņā paliek atvērtas, Monitor pievieno trauksmi **Pārāk ilgi atvērtas**. Ja BioStar par šīm pašām durvīm jau ziņojis par ilgstošu atvēršanu, Monitor rāda vienu šāda veida trauksmi. **Neatļauta atvēršana** parādās, kad Monitor saņem attiecīgo BioStar notikumu.
 
-Jauna trauksme izceļ skaitītāju ar īsu animāciju un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
+Jauna trauksme izceļ skaitītāju ar krāsu un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
 
 Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā.
 
@@ -143,7 +143,7 @@ Bezsaistes testi izmanto demonstrāciju un simulētas API atbildes. Pēc atkarī
 | --- | --- |
 | `main.py` | Programmas palaišana |
 | `biostar/api.py` | HTTPS, autentifikācija un BioStar Local API |
-| `biostar/window.py` | Pieslēgšanās forma, paneļi, tabulas un animācijas |
+| `biostar/window.py` | Pieslēgšanās forma, paneļi un tabulas |
 | `biostar/jobs.py` | API izsaukumi fona pavedienā |
 | `biostar/snapshot.py` | Datu ielāde un atsevišķu pieprasījumu kļūdas |
 | `biostar/overview.py` | Notikumu nosaukumi, kodi un meklēšanas lauki |

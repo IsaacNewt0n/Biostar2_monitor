@@ -119,7 +119,7 @@ class GuardSelection(QDialog):
         self.job = Job(lambda: read_ports(client, cancelled))
         self.job.signals.done.connect(self.ports_loaded)
         self.job.signals.failed.connect(self.ports_failed)
-        # Keep the five-second guard poll independent of device detail reads.
+        # Keep the one-second guard poll independent of device detail reads.
         QThreadPool.globalInstance().start(self.job)
 
     def ports_failed(self, message, expired):
