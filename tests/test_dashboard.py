@@ -11,7 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from biostar.api import BioStarError, SessionExpired
-from biostar.guard import CLOSED, FORCED, HELD, GuardDoorSettings
+from biostar.guard import CLOSED, FORCED, HELD, HELD_ALARM, OPENED, GuardDoorSettings
 from biostar.guard_selection import GuardSelection
 from biostar.ports import Port
 from biostar.snapshot import read_snapshot
@@ -75,6 +75,7 @@ class DashboardTest(unittest.TestCase):
         w.guard_search.setText("NOLIKTAVA")
         self.assertEqual(self.visible(w.guard, 0), ["3"])
         self.assertFalse(w.guard_reset.isEnabled())
+        self.assertFalse(w.siren_check_button.isEnabled())
         self.assertIn("Slēptas", w.guard_status.text())
         self.assertEqual(w.guard_alarm_count.text(), "2")
         w.guard_search.clear()
@@ -82,6 +83,109 @@ class DashboardTest(unittest.TestCase):
         self.assertCountEqual(self.visible(w.guard, 0), ["1", "2"])
         w.on_snapshot(read_snapshot(self.demo))
         self.assertCountEqual(self.visible(w.guard, 0), ["1", "2"])
+
+    def test_siren_diagnosis_is_pinned_to_one_door_and_only_reads_on_request(self):
+        w = self.window
+        self.demo.door_command = Mock()
+        self.demo.door = Mock(wraps=self.demo.door)
+        w.guard_settings["2"] = GuardDoorSettings(siren_port=Port("11002", "RLY", 1), held_seconds=30)
+        self.demo.doors["2"]["trigger_actions"] = [
+            {"output_type": "relay", "output_device_id": 11001, "output_relay": 1},
+            {"output_type": "relay", "output_device_id": 11002, "output_relay": 5},
+        ]
+        w.guard.selectRow(self.visible(w.guard, 0).index("2"))
+        w.siren_check_button.click()
+        check = w.siren_check
+        self.wait_for(lambda: check.job is None)
+        self.assertIn("BioStar notikums · 21760", check.reports[HELD].text())
+        self.assertIn("RLY0 · #11002", check.lock.text())
+        self.assertIn("RLY1 · #11001", check.outputs.text())
+        self.assertIn("OUT1 · #11002", check.outputs.text())
+        self.assertIn("nav redzama RLY1 · #11002", check.finding.text())
+        self.assertIn("Aiztures atšķiras", check.finding.text())
+        w.guard.selectRow(self.visible(w.guard, 0).index("1"))
+        self.demo.set_door_sensor("2", CLOSED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertIn("beidzies", check.reports[HELD].text())
+        self.demo.door.assert_called_once_with("2")
+        self.demo.doors["2"]["trigger_actions"].append(
+            {"output_type": "6", "output_device_id": 11002, "output_relay": 1},
+        )
+        check.refresh.click()
+        self.wait_for(lambda: check.job is None)
+        self.demo.door.assert_called_with("2")
+        self.assertIn("Spaile ir durvju darbību sarakstā", check.finding.text())
+        self.demo.door_command.assert_not_called()
+        w.reset()
+        self.assertIsNone(w.siren_check)
+
+    def test_siren_diagnosis_invalidates_old_data_on_error_or_wrong_door(self):
+        w = self.window
+        self.demo.door_command = Mock()
+        w.guard.selectRow(self.visible(w.guard, 0).index("1"))
+        w.siren_check_button.click()
+        check = w.siren_check
+        self.wait_for(lambda: check.job is None)
+        self.assertIn("RLY0", check.lock.text())
+        self.demo.door = Mock(side_effect=[BioStarError("Nav tiesību"), self.demo.doors["2"]])
+        for error in ("Nav tiesību", "neatgrieza izvēlēto durvju"):
+            check.refresh.click()
+            self.wait_for(lambda: check.job is None)
+            self.assertIn(error, check.finding.text())
+            self.assertEqual(check.lock.text(), "Nav datu")
+            self.assertEqual(check.outputs.text(), "Nav datu")
+        self.demo.door_command.assert_not_called()
+        check.close()
+
+    def test_slow_door_read_does_not_replace_another_doors_diagnosis(self):
+        from threading import Event
+        w = self.window
+        started, release, finished = Event(), Event(), Event()
+        original = self.demo.door
+
+        def delayed(door_id):
+            if door_id == "1":
+                started.set()
+                release.wait(timeout=4)
+                finished.set()
+            return original(door_id)
+
+        self.demo.door = delayed
+        w.guard.selectRow(self.visible(w.guard, 0).index("1"))
+        w.siren_check_button.click()
+        try:
+            self.wait_for(started.is_set)
+            w.guard.selectRow(self.visible(w.guard, 0).index("2"))
+            w.siren_check_button.click()
+            self.assertEqual(w.siren_check.door_id, "2")
+        finally:
+            release.set()
+        self.wait_for(finished.is_set)
+        self.wait_for(lambda: w.siren_check.job is None)
+        QTest.qWait(20)
+        self.assertEqual(w.siren_check.door_id, "2")
+        self.assertIn("#11002", w.siren_check.lock.text())
+        w.siren_check.close()
+
+    def test_monitor_held_timer_does_not_actuate_and_later_alarm_updates_notice_only_once(self):
+        w = self.window
+        self.demo.door_command = Mock()
+        self.demo.set_door_sensor("3", OPENED)
+        w.on_snapshot(read_snapshot(self.demo))
+        state = w.guard_states["3"]
+        state.opened_at -= timedelta(seconds=46)
+        w.tick_guard()
+        self.assertIn("Monitor taimeris", w.guard_notice_text.text())
+        self.assertFalse(self.demo.doors["3"]["siren_on"])
+        started = state.alarms[HELD]
+        w.guard_window.hide()
+        self.demo.record_door_event("3", HELD_ALARM, state.last_event + timedelta(microseconds=1))
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertEqual(state.alarms, {HELD: started})
+        self.assertIn("BioStar trauksme · 22528", w.guard_notice_text.text())
+        self.assertNotIn("Monitor taimeris", w.guard_notice_text.text())
+        self.assertFalse(w.guard_window.isVisible())
+        self.demo.door_command.assert_not_called()
 
     def test_filter_in_settings_cannot_edit_an_invisible_door(self):
         dialog = GuardSelection(self.window.guard_names(), None, {}, self.window)

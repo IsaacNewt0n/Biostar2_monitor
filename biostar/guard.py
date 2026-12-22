@@ -90,6 +90,19 @@ def forced_door_events(events):
             yield ForcedDoorEvent(timestamp, door_id, name, code, identity)
 
 
+@dataclass(frozen=True)
+class AlarmReport:
+    timestamp: datetime
+    code: int | None
+
+    @property
+    def source(self):
+        if self.code is None:
+            return "Monitor taimeris"
+        category = "trauksme" if self.code in (FORCED_ALARM, HELD_ALARM) else "notikums"
+        return f"BioStar {category} · {self.code}"
+
+
 @dataclass
 class GuardDoorState:
     name: str | None = None
@@ -97,6 +110,8 @@ class GuardDoorState:
     sensor_source: str | None = None
     opened_at: datetime | None = None
     alarms: dict[int, datetime] = field(default_factory=dict)
+    # Keep one observation per kind for diagnosis after closure or reset.
+    reports: dict[int, AlarmReport] = field(default_factory=dict)
     alarm_since_closure: bool = False
     reset_attempts_left: int = 0
     held_reset: bool = False
@@ -109,7 +124,14 @@ class GuardDoorState:
         self.reset_attempts_left = 0
         self.held_reset = self.sensor == "open"
 
-    def start_alarm(self, kind, timestamp):
+    def start_alarm(self, kind, timestamp, *, code=None):
+        # A later BioStar alarm can explain a local timer or a door event.
+        # Keep the original notification time and never downgrade an alarm.
+        previous = self.reports.get(kind)
+        if kind not in self.alarms or not previous or previous.code is None or (
+            previous.code == kind and code in (FORCED_ALARM, HELD_ALARM)
+        ):
+            self.reports[kind] = AlarmReport(timestamp, code)
         self.alarms.setdefault(kind, timestamp)
         self.alarm_since_closure = True
         self.reset_attempts_left = 0
@@ -148,7 +170,7 @@ class GuardDoorState:
         if code in (OPENED, CLOSED):
             self.set_sensor("open" if code == OPENED else "closed", timestamp, reset_on_close, source="event")
         elif code in ALARM_START:
-            self.start_alarm(ALARM_START[code], timestamp)
+            self.start_alarm(ALARM_START[code], timestamp, code=code)
         else:
             kind = ALARM_CLEAR[code]
             self.alarms.pop(kind, None)

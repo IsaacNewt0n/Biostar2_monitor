@@ -108,7 +108,7 @@ class ModuleTree(QTreeWidget):
                 tone = "info" if usage else "muted"
                 if port in sirens:
                     tone = "warning" if usage else "ok"
-                    usage = (f"Konflikts · {usage} / " if usage else "") + f"Sirēna · {sirens[port]}"
+                    usage = (f"Konflikts · {usage} / " if usage else "") + f"Sirēna (Monitor) · {sirens[port]}"
                 node.addChild(QTreeWidgetItem([port.label, "", "", usage or "Nav zināmas piesaistes"]))
                 node.child(node.childCount() - 1).setForeground(3, QColor(COLORS[tone]))
             for column in range(4):

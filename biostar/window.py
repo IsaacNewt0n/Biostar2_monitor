@@ -21,6 +21,7 @@ from .jobs import Job
 from .module_tree import ModuleTree
 from .overview import DEVICE_STATUS, display_ref, event_row
 from .ports import Port, PortCatalog
+from .siren_check import SirenCheck
 from .snapshot import read_snapshot
 from .widgets import COLORS, CountdownDelegate, button, heading, metric, search_box
 
@@ -37,6 +38,7 @@ class MonitorWindow(QMainWindow):
         self.port_catalog = PortCatalog()
         self.checked_ports = None
         self.guard_dialog = None
+        self.siren_check = None
         self.guard_notices = []
         self.guard_catalog = {}
         self.guard_states = {}
@@ -193,11 +195,12 @@ class MonitorWindow(QMainWindow):
         guard_tools.addWidget(self.guard_search)
         guard_layout.addLayout(guard_tools)
         self.guard = self.table(["ID", "Durvis un atrašanās vieta", "Sensors", "Aktīvās trauksmes",
-                                 "Pēdējais notikums", "Sirēnas izeja", "Taimeris"])
+                                 "Pēdējais notikums", "Sirēnas atzīme", "Taimeris"])
         self.guard.setItemDelegateForColumn(6, CountdownDelegate(self.guard))
         self.guard.verticalHeader().setDefaultSectionSize(54)
         self.guard.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.guard.horizontalHeaderItem(2).setToolTip("Pēdējais zināmais durvju sensora stāvoklis.")
+        self.guard.horizontalHeaderItem(5).setToolTip("Monitor atzīme neieslēdz fizisko izeju vai releju.")
         self.guard.horizontalHeaderItem(6).setToolTip(
             "Atlikušās sekundes / iestatītā aizture līdz Monitor trauksmei."
         )
@@ -225,6 +228,9 @@ class MonitorWindow(QMainWindow):
         self.guard_demo_controls.hide()
         guard_actions.addWidget(self.guard_demo_controls)
         guard_actions.addStretch()
+        self.siren_check_button = button("Sirēnas diagnostika…", "alarm", self.open_siren_check)
+        self.siren_check_button.setToolTip("Nolasīt izvēlēto durvju datus, neieslēdzot sirēnu.")
+        guard_actions.addWidget(self.siren_check_button)
         guard_actions.addWidget(self.guard_reset)
         guard_layout.addLayout(guard_actions)
         self.guard_reset_status = self.label("", "muted")
@@ -440,6 +446,8 @@ class MonitorWindow(QMainWindow):
         if self.door_dialog is not None:
             self.door_dialog.end_session()
         self.guard_history.clear_session()
+        if self.siren_check:
+            self.siren_check.close()
         self.poll_job = None
         self.timer.stop()
         self.guard_timer.stop()
@@ -503,6 +511,7 @@ class MonitorWindow(QMainWindow):
             and door_id is not None and door_id.isascii() and door_id.isdecimal()
         )
         self.guard_reset.setEnabled(available)
+        self.siren_check_button.setEnabled(available)
         demo = isinstance(self.client, DemoClient)
         self.guard_demo_controls.setVisible(demo)
         self.guard_demo_controls.setEnabled(available)
@@ -512,6 +521,32 @@ class MonitorWindow(QMainWindow):
                 self.guard_demo_siren.setText("Sirēna skan" if door["siren_on"] else "Sirēna klusa")
             else:
                 self.guard_demo_siren.clear()
+
+    def open_siren_check(self):
+        door_id = self.selected_guard_door()
+        if not door_id or not self.siren_check_button.isEnabled():
+            return
+        if self.siren_check:
+            self.siren_check.close()
+        self.siren_check = SirenCheck(
+            self.guard_window, self.client, door_id, self.guard_names().get(door_id, "Durvis"),
+            demo=isinstance(self.client, DemoClient),
+        )
+        self.siren_check.finished.connect(self.siren_check_closed)
+        self.update_siren_check()
+        self.siren_check.show()
+        self.siren_check.reload()
+
+    def siren_check_closed(self):
+        self.siren_check = None
+
+    def update_siren_check(self):
+        if self.siren_check:
+            door_id = self.siren_check.door_id
+            self.siren_check.update_monitor(
+                self.guard_settings.get(door_id, GuardDoorSettings()), self.guard_states.get(door_id),
+                self.port_catalog, self.guard_stale,
+            )
 
     def simulate_guard_sensor(self, event):
         client = self.client
@@ -760,9 +795,10 @@ class MonitorWindow(QMainWindow):
             if settings.location:
                 label += f" · {settings.location}"
             if settings.siren_port and not self.port_catalog.reason(settings.siren_port):
-                label += f" · Sirēna {settings.siren_port}"
+                label += f" · Atzīme {settings.siren_port}"
             when = started.astimezone().strftime("%H:%M:%S")
-            notices.append((key, started, f"{when} · {ALARM_LABELS[kind]} · {label}"))
+            source = self.guard_states[door_id].reports[kind].source
+            notices.append((key, started, f"{when} · {ALARM_LABELS[kind]} · {source} · {label}"))
         self.guard_notices = sorted(notices, key=lambda notice: notice[1])[-3:]
         self.guard_notice_text.setText("\n".join(message for _, _, message in self.guard_notices))
         self.guard_notice.setVisible(bool(self.guard_notices))
@@ -836,7 +872,10 @@ class MonitorWindow(QMainWindow):
             settings = self.guard_settings.get(door_id, GuardDoorSettings())
             if settings.location:
                 name += f" · {settings.location}"
-            rows.append((door_id, name, sensor, "\n".join(ALARM_LABELS[kind] for kind in alarms) or "—",
+            alert = "\n".join(ALARM_LABELS[kind] for kind in alarms) or "—"
+            if len(alarms) == 1:
+                alert += "\n" + state.reports[next(iter(alarms))].source
+            rows.append((door_id, name, sensor, alert,
                          timestamp.astimezone().strftime("%d.%m.%Y %H:%M:%S") if timestamp else "—",
                          str(settings.siren_port) if settings.siren_port else "—", ""))
         rows.sort(key=lambda row: (row[3] == "—", row[1].casefold(), row[0]))
@@ -856,6 +895,10 @@ class MonitorWindow(QMainWindow):
             source = {"event": "Pēdējais durvju notikums", "sensor": "BioStar durvju sensors"}
             detail = "Iepriekšējie dati" if stale else source.get(state.sensor_source if state else None, "Nav datu")
             self.guard.item(index, 2).setToolTip(f"{row[2]} · {detail}" if state else detail)
+            if state and state.alarms:
+                self.guard.item(index, 3).setToolTip("\n".join(
+                    f"{ALARM_LABELS[kind]} · {state.reports[kind].source}" for kind in state.alarms
+                ))
             settings = self.guard_settings.get(door_id, GuardDoorSettings())
             reset_label = "ieslēgta" if settings.reset_on_close else "izslēgta"
             output = self.guard.item(index, 5)
@@ -865,7 +908,7 @@ class MonitorWindow(QMainWindow):
                 output.setText("Aizņemta" if port in self.port_catalog.occupied else "Nav pārbaudīta")
             output.setForeground(QColor(COLORS["warning"] if issue else "#e7eef9"))
             info = f"{row[5]} · {issue}" if issue else row[5]
-            output.setToolTip(f"{info} · Automātiskā atiestatīšana {reset_label}")
+            output.setToolTip(f"Monitor atzīme · {info}\nAutomātiskā atiestatīšana {reset_label}")
             self.update_countdown(index, door_id, now)
             alarm = row[3] != "—"
             for column in range(self.guard.columnCount()):
@@ -879,6 +922,7 @@ class MonitorWindow(QMainWindow):
             counter.setStyleSheet("color: #ff8c91;" if alarm_count else "")
         title = "BioStar 2 Monitor · Apsardze"
         self.guard_window.setWindowTitle(f"{title} ({alarm_count})" if alarm_count else title)
+        self.update_siren_check()
 
     def set_session(self, mode, *, warning=False):
         self.session.setText(mode)

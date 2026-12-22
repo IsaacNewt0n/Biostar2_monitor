@@ -8,6 +8,39 @@ from biostar.ports import Port, PortCatalog, device_model, read_ports
 
 
 class PortsTest(unittest.TestCase):
+    def test_connections_do_not_count_the_lock_or_another_door_or_device_rule_as_an_output(self):
+        catalog = read_ports(DemoClient(), Event())
+        before = catalog.occupied.copy()
+        door = {
+            "id": "2", "open_duration": "5", "open_timeout": "60",
+            "relay_output_id": {"device_id": {"id": 11002}, "relay_index": 0},
+            "sensor_input_id": {"device_id": "11002", "input_index": "3"},
+            "trigger_actions": {"total": 3, "rows": [
+                {"output_type": "6", "output_device_id": 11002, "output_relay": "5"},
+                {"output_type": "7", "output_device_id": {"id": "11002"}, "output_index": 1},
+                {"output_type": "relay", "output_device_id": 11001, "output_relay": "1"},
+            ]},
+        }
+        data = catalog.door_connections(door)
+        self.assertEqual(data.timeout, 60)
+        self.assertEqual(data.lock, Port("11002", "RLY", 0))
+        self.assertEqual(data.sensor, Port("11002", "IN", 3))
+        self.assertTrue(data.actions_reported)
+        self.assertEqual(data.outputs, {Port("11002", "OUT", 1), Port("11001", "RLY", 1)})
+        self.assertEqual(catalog.occupied, before)
+
+    def test_missing_and_partial_action_data_are_not_presented_as_an_empty_list(self):
+        catalog = read_ports(DemoClient(), Event())
+        for value in (None, {}, "", "invalid", {"rows": [], "total": 1}, [{}], [{"output_type": "6"}],
+                      [{"output_type": "relay", "output_device_id": "999", "output_relay": 1}]):
+            with self.subTest(value=value):
+                data = catalog.door_connections({"id": 1, "open_duration": "12", "trigger_actions": value})
+                self.assertFalse(data.actions_reported)
+                self.assertIsNone(data.timeout)
+        self.assertIsNone(catalog.door_connections({"open_timeout": {"id": 123}}).timeout)
+        for empty in ([], {"total": "0", "rows": None}):
+            self.assertTrue(catalog.door_connections({"trigger_actions": empty}).actions_reported)
+
     def test_device_models_and_physical_count(self):
         for name, counts in (
             ("DM20", (8, 6, 4, 0)), ("CS-40", (8, 8, 4, 2)), ("CoreStation 20", (6, 6, 4, 3)),

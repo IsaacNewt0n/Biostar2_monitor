@@ -37,7 +37,10 @@ class SirenPicker(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(9)
-        layout.addWidget(_label("SIRĒNAS PIESLĒGUMS", "brand"))
+        layout.addWidget(_label("SIRĒNAS ATZĪME MONITOR", "brand"))
+        layout.addWidget(_label(
+            "Monitor neieslēdz releju vai izeju.\nSirēnas darbību iestati BioStar → Door → Alarm.",
+        ))
         self.device = _combo("Sirēnas ierīce")
         layout.addWidget(self.device)
         self.counts = _label()
@@ -72,7 +75,6 @@ class SirenPicker(QFrame):
         layout.addWidget(self.confirm)
         self.confirmed = set()
         self.confirm.toggled.connect(self.confirm_choice)
-        layout.addWidget(_label("Šī izvēle maina Monitor rādījumu. Fizisko izeju un pārējās darbības pārbaudi BioStar."))
         self.device.currentIndexChanged.connect(self.render)
         self.output.currentIndexChanged.connect(self.select_output)
 
@@ -155,7 +157,7 @@ class SirenPicker(QFrame):
         self.output.setEnabled(bool(self.output.count()) and not self.loading and not self.catalog.error)
         self.device.setEnabled(bool(self.device.count()) and not self.loading)
         self.remove.setEnabled(self.chosen is not None and not self.loading)
-        selected = f"Izvēlēts  {self.chosen}" if self.chosen else "Nav piesaistes"
+        selected = f"Monitor atzīme  {self.chosen}" if self.chosen else "Nav atzīmes"
         conflict = self.chosen and (used.get(self.chosen) or self.catalog.reason(self.chosen))
         self.current.setText(selected)
         self.current.setStyleSheet(f"color: {COLORS['warning' if conflict else 'ok']};" if self.chosen else "")
