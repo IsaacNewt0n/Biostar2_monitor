@@ -10,6 +10,12 @@ class DemoClient:
             "2": {"id": "2", "name": "Darbnīca", "sensor_status": "open", "siren_on": True},
             "3": {"id": "3", "name": "Noliktava", "sensor_status": "closed", "siren_on": False},
         }
+        for door_id, door in self.doors.items():
+            controller = {"id": f"1100{door_id}"}
+            door["relay_output_id"] = {"device_id": controller, "relay_index": "0"}
+            door["sensor_input_id"] = {"device_id": controller, "input_index": "0"}
+            door["exit_button_input_id"] = {"device_id": controller, "input_index": "1"}
+            door["trigger_actions"] = []
         self.started = datetime.now(timezone.utc)
         self.door_events = []
         for seconds, door_id, code in (
@@ -69,9 +75,15 @@ class DemoClient:
     @staticmethod
     def devices():
         return [
-            {"id": "11001", "name": "CS-40 · Galvenā ieeja", "status": "1"},
-            {"id": "11002", "name": "DM-20 · Darbnīca", "status": "1"},
-            {"id": "11003", "name": "DM-20 · Noliktava", "status": "0"},
+            {"id": "11001", "name": "CS-40 · Galvenā ieeja", "status": "1",
+             "device_type_id": {"name": "CoreStation 40"}, "trigger_actions": [
+                 {"output_device_id": {"id": "11001"}, "output_type": "6", "output_relay": "6"},
+             ]},
+            {"id": "11002", "name": "DM-20 · Darbnīca", "status": "1",
+             "device_type_id": {"name": "DM-20"}, "trigger_actions": [],
+             "wiegand_io": {"wiegand_buzzer": {"device_id": {"id": "11002"}, "output_index": "0"}}},
+            {"id": "11003", "name": "DM-20 · Noliktava", "status": "0",
+             "device_type_id": {"name": "DM-20"}, "trigger_actions": []},
         ]
 
     def search_events(self, start, end, *, limit=200, offset=0, event_codes=()):

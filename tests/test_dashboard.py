@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 from biostar.api import BioStarError, SessionExpired
 from biostar.guard import CLOSED, FORCED, HELD, GuardDoorSettings
 from biostar.guard_selection import GuardSelection
+from biostar.ports import Port
 from biostar.snapshot import read_snapshot
 from biostar.theme import STYLE
 from biostar.window import MonitorWindow
@@ -91,6 +92,22 @@ class DashboardTest(unittest.TestCase):
         self.assertIsNone(dialog.editing_door)
         self.assertFalse(dialog.reset_on_close.isEnabled())
         self.assertEqual(dialog.settings["3"].held_seconds, 60)
+
+    def test_live_conflict_removes_port_from_pending_notice_without_reopening_alert(self):
+        w = self.window
+        w.guard_settings["1"] = GuardDoorSettings(siren_port=Port("11001", "RLY", 2))
+        w.guard_window.hide()
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertIn("RLY2 · #11001", w.guard_notice_text.text())
+        self.demo.doors["3"]["relay_output_id"] = {"device_id": 11001, "relay_index": 2}
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertIn("Aizņemta", self.visible(w.guard, 5))
+        self.assertNotIn("RLY2", w.guard_notice_text.text())
+        self.assertFalse(w.guard_window.isVisible())
+        self.assertEqual(len(w.guard_notices), 2)
+        w.dismiss_guard_notice()
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertFalse(w.guard_notices)
 
     def test_partial_snapshot_does_not_invent_new_alarms_or_run_stale_resets(self):
         w = self.window

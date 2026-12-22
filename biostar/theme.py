@@ -33,6 +33,7 @@ QCheckBox::indicator:checked, QListWidget::indicator:checked { background: #54df
 QCheckBox::indicator:focus, QCheckBox::indicator:hover { border-color: #a1ffeb; }
 QCheckBox::indicator:disabled { border-color: #344962; background: #29394e; }
 QComboBox QAbstractItemView::item { padding: 6px; min-height: 24px; }
+QComboBox QAbstractItemView::item:disabled { color: #97a5b8; background: #192536; }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QListWidget:focus { border-color: #54dfbd; }
 QCheckBox { spacing: 8px; }
 QPushButton { background: #1c2d43; border: 1px solid #364b64; font-weight: 600; }
