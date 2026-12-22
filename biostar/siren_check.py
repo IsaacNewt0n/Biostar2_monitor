@@ -79,7 +79,7 @@ class SirenCheck(QDialog):
         layout.addWidget(self.finding)
         layout.addWidget(_label(
             "BioStar → Door → Alarm. Pārbaudi Held Open un Forced Open darbības atsevišķi. "
-            "Monitor neieslēdz sirēnu un nesaņem releja fiziskā stāvokļa apstiprinājumu.", "muted",
+            "SDK režīms ir atsevišķs. Monitor nesaņem releja fiziskā stāvokļa apstiprinājumu.", "muted",
         ))
         layout.addStretch()
         footer = QHBoxLayout()

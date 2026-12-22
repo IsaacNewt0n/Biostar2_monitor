@@ -430,7 +430,7 @@ class PortCatalog:
                 self._uncertain(key)
 
 
-def read_ports(client, cancelled):
+def read_ports(client, cancelled, *, strict=False):
     """Only request missing detail fields while editing or validating the selection."""
     if cancelled.is_set():
         return None
@@ -463,6 +463,9 @@ def read_ports(client, cancelled):
             row = {**row, **detail}
         if "relay_output_id" not in row and _ref(row) not in offline_doors:
             raise BioStarError(f"Trūkst slēdzenes konfigurācijas durvīm ID {_ref(row)}.")
+        if strict and (not isinstance(row.get("relay_output_id"), dict)
+                       or not isinstance(row.get("trigger_actions"), (list, dict))):
+            raise BioStarError(f"SDK · nepilnīgi durvju dati ID {_ref(row)}.")
         full_doors.append(row)
     # Resolve door-only type information before requesting physical hardware details.
     readers = PortCatalog.from_rows(devices, full_doors).reader_info
@@ -476,6 +479,11 @@ def read_ports(client, cancelled):
             row = {**row, **detail}
         full_devices.append(row)
     catalog = PortCatalog.from_rows(full_devices, full_doors)
+    if strict:
+        for door in full_doors:
+            details = catalog.door_connections(door)
+            if not details.lock or not details.actions_reported:
+                raise BioStarError(f"SDK · nepārbaudīta slēdzene vai darbības durvīm ID {_ref(door)}.")
     catalog.check_controllers(full_devices, offline)
     if offline_doors:
         # A door action can address a different module from its lock.

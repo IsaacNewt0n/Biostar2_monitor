@@ -94,9 +94,25 @@ Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt
 
 Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai automātisko atiestatīšanu, atver durvis piespiedu kārtā un aizver tās. Blakus vadības pogām stāvoklis mainās no **Sirēna skan** uz **Sirēna klusa**, kad BioStar demonstrācijas klients pieņem atiestatīšanas komandu.
 
+### Sirēnas vadība ar Suprema Device SDK (eksperimentāla)
+
+**Pēc noklusējuma izslēgta.** Šī iespēja izmanto tiešu SDK savienojumu ar CS‑40. G‑SDK Gateway nav vajadzīgs. BioStar Local API turpina piegādāt durvju datus. SDK komandas neizmanto BioStar konta sesiju. Lieto tikai ar atļauju vadīt attiecīgo iekārtu un uzticamā kontrolieru tīklā.
+
+Pirms pieslēgšanas pārbaudi ar sistēmas uzturētāju, vai kontrolieris, programmaparatūra un savienojuma režīms pieļauj paralēlu SDK un BioStar savienojumu. Papildu savienojums var traucēt BioStar darbībai. Vispirms pārbaudi uz izolēta testa stenda. Ja paralēls savienojums nav atbalstīts, izmanto BioStar **Door → Alarm**. Nemaini kontroliera drošības iestatījumus.
+
+1. Lieto 64 bitu Python un [Suprema Download Center](https://download.supremainc.com/download-center/pages/login.asp) pieejamo **BioStar 2 Device SDK** x64 ar `BS2_RunAction` (no SDK 2.8.1). Saglabā ražotāja bibliotēku un tās atkarības kopā. Instalācijas failu ZIP nesatur. Izvēlies tikai ražotāja uzticamu bibliotēku, jo tā tiek izpildīta Monitor procesā.
+2. Pieslēdzies ar TLS sertifikāta pārbaudi. Sadaļā **Apsardze → Izvēlēties durvis…** izvēlies brīvu, tikai sirēnai paredzētu CS‑40 vai tā DM‑20 spaili un spied **Lietot**. Pārbaudi arī zonas un fizisko pieslēgumu. Vienu spaili nedrīkst izmantot vienlaikus slēdzenei vai citām darbībām.
+3. Iezīmē aizvērtās durvis un spied **SDK sirēna…**. Izvēlies SDK DLL, ievadi CS‑40 IPv4 adresi un vajadzības gadījumā portu, piemēram, `192.0.2.1:51211`. Pārbaudi ID un apstiprini. Ieslēgšana pati par sevi nerada impulsu. Katras durvis aktivizē atsevišķi uz šo sesiju.
+4. Pārbaudi piespiedu atvēršanu un ilgstošu atvēršanu atsevišķi. Pēc jaunas atvēršanas, kamēr sensors rāda atvērtas durvis un ir aktīva trauksme, katra veiksmīga datu ielāde ļauj nosūtīt vienu 1,2 s impulsu. Pie lēnas datu ielādes vai atkarībā no ierīces impulsi var skanēt ar pārtraukumiem. SDK apstiprinājums neapliecina fizisku pārslēgšanos.
+5. Aizvēršana, sekmīga manuāla atiestatīšana vai **Apturēt SDK** pārtrauc impulsu atjaunošanu. Jau pieņemtais impulss beidzas pats. Savienojuma kļūmes, novecojušu datu vai konflikta gadījumā pārbaudi SDK statusu un atkārtoti ieslēdz vadību. Pie nepilnīgiem slēdzeņu vai darbību datiem ieslēgšanu var bloķēt. Monitor neizmanto durvju atbloķēšanu sirēnas vadībai.
+
+**Demonstrācija.** Aizver Darbnīcas durvis, izvēlies DM‑20 #11002 brīvo RLY1 un ieslēdz **SDK sirēna…**. Izmanto **Atvērt piespiedu kārtā**, pēc tam **Aizvērt**. Vēro SDK impulsa paziņojumu. Demonstrācijā SDK bibliotēka netiek ielādēta. Parastais demonstrācijas sirēnas indikators attēlo atsevišķo BioStar trauksmes simulāciju.
+
+[BS2_ConnectDeviceViaIP](https://docs.supremainc.com/en/developer/biostar_sdk/bs2_connectdeviceviaip/) · [BS2_RunAction](https://docs.supremainc.com/en/developer/biostar_sdk/bs2_runaction/) · [BS2Action](https://docs.supremainc.com/en/developer/biostar_sdk/configuration_api/#bs2action)
+
 ### Ja Monitor rāda trauksmi, bet sirēna klusē
 
-**Monitor neieslēdz fizisko releju vai izeju.** Izvēlētā spaile ir atzīme apsardzes darbiniekam. Sirēnas ieslēgšanu iestata BioStar durvju konfigurācijā. Komanda **Atiestatīt trauksmi…** var apklusināt jau aktivizētu durvju trauksmi.
+Spailes izvēle viena pati neieslēdz sirēnu. Aktivizē SDK režīmu vai konfigurē darbību BioStar durvju iestatījumos. Komanda **Atiestatīt trauksmi…** var apklusināt jau aktivizētu durvju trauksmi.
 
 Atver **Apsardze…**, iezīmē durvis un spied **Sirēnas diagnostika…**. Logs paliek piesaistīts šo durvju ID arī pēc citas rindas izvēles. Tajā redzams katra veida pēdējais Monitor novērotais brīdinājums, arī pēc aizvēršanas vai atiestatīšanas. Pārbaudi laiku, lai nesajauktu to ar agrāku gadījumu.
 
@@ -139,7 +155,7 @@ Monitor bloķē citu durvju sirēnām izvēlētās spailes šajā sesijā un atp
 3. Pārbaudi DM‑20 vai CS‑40 ID, sirēnai paredzēto brīvo spaili un signālu. Piemēram, `RLY1` atbilst **Relay 1**, bet `OUT1` atbilst **Output 1**. Abas spailes var būt vienā BioStar sarakstā. Izvēlies pēc fiziskā apzīmējuma. Nelieto slēdzenes vai citas ierīces aizņemtu spaili.
 4. Ja darbībai pieejams **Add Stop Option → Door Closed**, izvēlies to, lai sirēna apklustu pēc aizvēršanas. Apstiprini ar **Apply** gan darbību, gan durvju iestatījumus. Pārbaudi kontroliera savienojumu un sinhronizāciju. Uz testa durvīm pārbaudi katru trauksmes veidu, aizvēršanu un manuālo atiestatīšanu.
 
-`BS2_RunAction` ir Suprema ierīču SDK funkcija. Monitor izmanto BioStar 2 Local API. Ieslēdzot automātisko atiestatīšanu, Monitor pēc aizvēršanas pieprasa dzēst durvju trauksmi. Kontroliera konfigurācija nosaka, vai šī komanda apklusina fizisko sirēnu. Konkrētā 2.9.10 servera portu izvēlni, sensora statusa formātu un sirēnas darbību pārbauda ar pieslēgtām iekārtām.
+Ieslēdzot automātisko atiestatīšanu, Monitor pēc aizvēršanas pieprasa dzēst durvju trauksmi ar Local API. Kontroliera konfigurācija nosaka, vai šī komanda apklusina BioStar aktivizēto sirēnu. Konkrētā 2.9.10 servera portu izvēlni, sensora statusa formātu un sirēnas darbību pārbauda ar pieslēgtām iekārtām.
 
 [Suprema notikumu kodu dokumentācija](https://docs.supremainc.com/en/developer/biostar_sdk/log_management_api/)
 

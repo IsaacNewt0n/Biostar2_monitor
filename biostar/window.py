@@ -22,6 +22,7 @@ from .module_tree import ModuleTree
 from .overview import DEVICE_STATUS, display_ref, event_row
 from .ports import Port, PortCatalog
 from .siren_check import SirenCheck
+from .sdk_sirens import Sirens
 from .snapshot import read_snapshot
 from .widgets import COLORS, CountdownDelegate, button, heading, metric, search_box
 
@@ -200,7 +201,7 @@ class MonitorWindow(QMainWindow):
         self.guard.verticalHeader().setDefaultSectionSize(54)
         self.guard.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.guard.horizontalHeaderItem(2).setToolTip("Pēdējais zināmais durvju sensora stāvoklis.")
-        self.guard.horizontalHeaderItem(5).setToolTip("Monitor atzīme neieslēdz fizisko izeju vai releju.")
+        self.guard.horizontalHeaderItem(5).setToolTip("Fiziskai vadībai atsevišķi jāieslēdz «SDK sirēna…».")
         self.guard.horizontalHeaderItem(6).setToolTip(
             "Atlikušās sekundes / iestatītā aizture līdz Monitor trauksmei."
         )
@@ -228,11 +229,19 @@ class MonitorWindow(QMainWindow):
         self.guard_demo_controls.hide()
         guard_actions.addWidget(self.guard_demo_controls)
         guard_actions.addStretch()
+        self.sdk_button = QPushButton("SDK sirēna…")
+        self.sdk_button.setEnabled(False)
+        guard_actions.addWidget(self.sdk_button)
+        sdk_status = self.label("", "muted")
+        sdk_status.setWordWrap(True)
+        sdk_status.hide()
+        self.sirens = Sirens(self, self.sdk_button, sdk_status)
         self.siren_check_button = button("Sirēnas diagnostika…", "alarm", self.open_siren_check)
         self.siren_check_button.setToolTip("Nolasīt izvēlēto durvju datus, neieslēdzot sirēnu.")
         guard_actions.addWidget(self.siren_check_button)
         guard_actions.addWidget(self.guard_reset)
         guard_layout.addLayout(guard_actions)
+        guard_layout.addWidget(sdk_status)
         self.guard_reset_status = self.label("", "muted")
         self.guard_reset_status.setWordWrap(True)
         guard_layout.addWidget(self.guard_reset_status)
@@ -443,6 +452,7 @@ class MonitorWindow(QMainWindow):
 
     def reset(self):
         self.client = None
+        self.sirens.reset()
         if self.door_dialog is not None:
             self.door_dialog.end_session()
         self.guard_history.clear_session()
@@ -512,6 +522,7 @@ class MonitorWindow(QMainWindow):
         )
         self.guard_reset.setEnabled(available)
         self.siren_check_button.setEnabled(available)
+        self.sirens.selection()
         demo = isinstance(self.client, DemoClient)
         self.guard_demo_controls.setVisible(demo)
         self.guard_demo_controls.setEnabled(available)
@@ -923,6 +934,7 @@ class MonitorWindow(QMainWindow):
         title = "BioStar 2 Monitor · Apsardze"
         self.guard_window.setWindowTitle(f"{title} ({alarm_count})" if alarm_count else title)
         self.update_siren_check()
+        self.sirens.reconcile()
 
     def set_session(self, mode, *, warning=False):
         self.session.setText(mode)
@@ -1051,6 +1063,10 @@ class MonitorWindow(QMainWindow):
             self.guard_timer.start()
         self.set_busy(False)
         if not self.guard_stale:
+            if result.requested_at and 0 <= (datetime.now(timezone.utc) - result.requested_at).total_seconds() <= 3:
+                self.sirens.reconcile(fresh=True)
+            elif self.sirens.routes:
+                self.sirens.show("Datu ielāde aizkavējusies. SDK impulsi izlaisti.")
             self.reset_closed_guard_alarms()
 
     def closeEvent(self, event):
@@ -1058,4 +1074,6 @@ class MonitorWindow(QMainWindow):
             self.status.setText("Pagaidi, līdz beidzas servera pieprasījums.")
             event.ignore()
             return
+        self.sirens.reset()
+        self.sirens.pool.waitForDone()
         super().closeEvent(event)
