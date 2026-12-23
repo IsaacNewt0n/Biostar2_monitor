@@ -6,7 +6,7 @@ from io import BytesIO
 from unittest.mock import Mock, call
 from urllib.error import HTTPError
 
-from biostar.api import BioStarClient, BioStarError, SessionExpired
+from biostar.api import BioStarClient, BioStarError, RequestRejected, SessionExpired
 
 
 def reply(body):
@@ -77,6 +77,48 @@ class BioStarClientTest(unittest.TestCase):
             self.assertEqual(request.get_method(), "POST")
             self.assertEqual(request.get_header("Bs-session-id"), "test-session")
             self.assertEqual(json.loads(request.data), {})
+
+    @staticmethod
+    def unsupported():
+        return HTTPError("", 400, "", {}, reply({"Response": {"message": "Request is not supported"}}))
+
+    def test_door_391_unsupported_clear_uses_one_door_collection(self):
+        self.open.side_effect = [self.unsupported(), reply({
+            "Response": {"code": 0}, "DoorResponse": {"rows": [{"id": "391", "code": "0"}]},
+        })]
+        self.client.door_command("391", "clear_alarm")
+        first, second = [entry.args[0] for entry in self.open.call_args_list]
+        self.assertTrue(first.full_url.endswith("/api/doors/391/clear_alarm"))
+        self.assertEqual(second.full_url, "https://biostar.example/api/doors/clear_alarm")
+        self.assertEqual(second.get_method(), "POST")
+        self.assertEqual(second.get_header("Bs-session-id"), "test-session")
+        self.assertEqual(json.loads(second.data), {"DoorCollection": {"rows": [{"id": 391}]}})
+
+    def test_fallback_requires_explicit_target_success(self):
+        for rows in (None, [], [{"id": 391, "code": 9}], [{"id": 390, "code": 0}],
+                     [{"id": 391, "code": 0}, {"id": 392, "code": 0}]):
+            body = {"Response": {"code": 0}}
+            if rows is not None:
+                body["DoorResponse"] = {"rows": rows}
+            self.open.side_effect = [self.unsupported(), reply(body)]
+            with self.subTest(rows=rows), self.assertRaises(RequestRejected):
+                self.client.door_command("391", "clear_alarm")
+
+    def test_no_fallback_for_unrelated_errors_or_other_commands(self):
+        for command, error in (("lock", self.unsupported()), ("unlock", self.unsupported()),
+                               ("clear_alarm", HTTPError("", 400, "", {}, BytesIO(b"{}"))),
+                               ("clear_alarm", HTTPError("", 403, "", {}, BytesIO(b"{}"))),
+                               ("clear_alarm", TimeoutError())):
+            self.open.reset_mock()
+            self.open.side_effect = [error]
+            with self.assertRaises(BioStarError):
+                self.client.door_command("391", command)
+            self.open.assert_called_once()
+
+    def test_session_expiration_during_fallback(self):
+        self.open.side_effect = [self.unsupported(), HTTPError("", 401, "", {}, BytesIO(b""))]
+        with self.assertRaises(SessionExpired):
+            self.client.door_command("391", "clear_alarm")
 
     def test_http_success_with_invalid_or_failed_result_does_not_confirm_command(self):
         for body in ({}, {"Response": None}, {"Response": {}}, {"Response": {"code": False}},

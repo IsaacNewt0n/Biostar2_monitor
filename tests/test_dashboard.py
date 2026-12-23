@@ -10,7 +10,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from biostar.api import BioStarError, SessionExpired
+from biostar.api import BioStarError, RequestRejected, SessionExpired
 from biostar.guard import CLOSED, FORCED, HELD, HELD_ALARM, OPENED, GuardDoorSettings
 from biostar.guard_selection import GuardSelection
 from biostar.ports import Port
@@ -354,6 +354,18 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(observed, [(True, True, True), (True, True, False)])
         self.assertIsNone(w.client)
         self.assertFalse(w.guard_timer.isActive())
+
+    def test_rejected_auto_reset_is_not_replayed_on_next_poll(self):
+        w = self.window
+        w.guard_settings["1"] = GuardDoorSettings(reset_on_close=True)
+        self.demo.door_command = Mock(side_effect=RequestRejected("HTTP 400. Request is not supported"))
+        self.demo.set_door_sensor("1", CLOSED)
+        for _ in range(3):
+            w.on_snapshot(read_snapshot(self.demo))
+            self.wait_for(lambda: w.job is None)
+        self.demo.door_command.assert_called_once_with("1", "clear_alarm")
+        self.assertIn("HTTP 400", w.guard_reset_status.text())
+        self.assertFalse(w.guard_states["1"].alarms)
 
     def test_two_auto_resets_retry_only_the_failed_door(self):
         w = self.window

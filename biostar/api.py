@@ -8,6 +8,14 @@ from urllib.request import HTTPSHandler, HTTPRedirectHandler, Request, build_ope
 
 
 class BioStarError(Exception):
+    retryable = True
+
+
+class RequestRejected(BioStarError):
+    retryable = False
+
+
+class UnsupportedRequest(RequestRejected):
     pass
 
 
@@ -87,7 +95,12 @@ class BioStarClient:
             self._check_session(detail, code)
             hints = {401: "Pārbaudi lietotājvārdu un paroli.", 403: "Pārbaudi konta tiesības.",
                      404: "Pārbaudi BioStar servera adresi un portu."}
-            raise BioStarError(f"HTTP {code}. {detail or hints.get(code, 'Pieprasījums neizdevās.')}") from None
+            error = BioStarError
+            if code == 400 and detail.casefold().rstrip(".") == "request is not supported":
+                error = UnsupportedRequest
+            elif 400 <= code < 500 and code not in (408, 429):
+                error = RequestRejected
+            raise error(f"HTTP {code}. {detail or hints.get(code, 'Pieprasījums neizdevās.')}") from None
         except URLError as exc:
             if isinstance(exc.reason, ssl.SSLCertVerificationError):
                 raise BioStarError("HTTPS sertifikātu nevar pārbaudīt. Pārbaudi servera adresi vai izvēlies atbilstošo PEM sertifikātu.") from None
@@ -221,15 +234,40 @@ class BioStarClient:
         path = self._door_path(door_id)
         if command == "unlock":
             body, _ = self._request("/api/doors/open", {"DoorCollection": {"rows": [{"id": door_id}]}})
-        elif command in ("lock", "clear_alarm"):
+        elif command == "clear_alarm":
+            try:
+                body, _ = self._request(f"{path}/clear_alarm", {})
+            except UnsupportedRequest:
+                # Only after an explicit rejection, never after a timeout.
+                # Use one canonical ID and require the matching per-door result.
+                if len(door_id) > 10 or door_id.startswith("0") or int(door_id) >= 0xffffffff:
+                    raise RequestRejected("Nederīgs durvju ID atkārtotajam pieprasījumam.") from None
+                try:
+                    body, _ = self._request("/api/doors/clear_alarm", {
+                        "DoorCollection": {"rows": [{"id": int(door_id)}]},
+                    })
+                except SessionExpired:
+                    raise
+                except BioStarError as exc:
+                    raise RequestRejected(f"BioStar neatbalsta sākotnējo komandu. "
+                                          f"Rezerves pieprasījums neizdevās. {exc}") from exc
+                if "DoorResponse" not in body:
+                    raise RequestRejected(f"BioStar neatgrieza rezultātu durvīm ID {door_id}.")
+        elif command == "lock":
             body, _ = self._request(f"{path}/{command}", {})
         else:
             raise BioStarError("Neatbalstīta durvju komanda.")
         # A collection command can carry a separate result for the addressed door.
         if "DoorResponse" in body:
-            rows = self._rows(body, "DoorResponse")
+            try:
+                rows = self._rows(body, "DoorResponse")
+            except BioStarError as exc:
+                raise RequestRejected(str(exc)) from exc
             matches = [row for row in rows if str(row.get("id")) == door_id]
-            if len(matches) != 1 or str(matches[0].get("code")) != "0":
-                raise BioStarError(f"BioStar neapstiprināja komandu durvīm ID {door_id}.")
+            if len(matches) != 1 or len(rows) != 1:
+                raise RequestRejected(f"BioStar neapstiprināja komandu durvīm ID {door_id}.")
+            code = str(matches[0].get("code", "—"))
+            if code != "0":
+                raise RequestRejected(f"BioStar neapstiprināja komandu durvīm ID {door_id}. Kods {code}.")
         elif "Response" not in body:
             raise BioStarError("BioStar neapstiprināja durvju komandu.")

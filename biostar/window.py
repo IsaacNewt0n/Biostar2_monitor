@@ -639,7 +639,7 @@ class MonitorWindow(QMainWindow):
                 except SessionExpired:
                     raise
                 except BioStarError as exc:
-                    failures[door_id] = str(exc)
+                    failures[door_id] = (str(exc), exc.retryable)
                 else:
                     cleared.append(door_id)
             return cleared, failures
@@ -659,7 +659,9 @@ class MonitorWindow(QMainWindow):
             for door_id in cleared:
                 self.guard_states[door_id].clear_alarms()
             lines.append(f"BioStar pieņēma automātisko atiestatīšanu durvīm ID {', '.join(cleared)}.")
-        for door_id, message in failures.items():
+        for door_id, (message, retryable) in failures.items():
+            if not retryable:
+                self.guard_states[door_id].reset_attempts_left = 0
             lines.append(f"Durvis ID {door_id} · automātiskā atiestatīšana neizdevās. {message}")
         self.guard_reset_status.setText("\n".join(lines))
         self.set_busy(False)
