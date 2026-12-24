@@ -33,6 +33,7 @@ class DashboardTest(unittest.TestCase):
         self.window.demo.click()
         self.wait_for(lambda: self.window.job is None)
         self.demo = self.window.client
+        self.window.apply_guard_selection(set(self.window.guard_names()))
 
     def tearDown(self):
         self.wait_for(lambda: self.window.job is None)
@@ -49,6 +50,84 @@ class DashboardTest(unittest.TestCase):
     @staticmethod
     def visible(table, column):
         return [table.item(row, column).text() for row in range(table.rowCount()) if not table.isRowHidden(row)]
+
+    def test_new_session_starts_empty_and_selection_never_includes_new_doors_implicitly(self):
+        w = self.window
+        w.reset()
+        w.demo.click()
+        self.wait_for(lambda: w.job is None)
+        self.assertFalse(w.guard_selection)
+        self.assertFalse(w.guard_notices)
+        self.assertFalse(w.guard_window.isVisible())
+        self.assertEqual(w.guard.rowCount(), 0)
+        w.alarm_count.parentWidget().click()
+        self.assertTrue(w.choose_first.isVisible())
+        dialog = GuardSelection(w.guard_names(), w.guard_selection, w.guard_settings, w)
+        self.assertEqual(dialog.selection(), set())
+        dialog.reject()
+        w.apply_guard_selection(set(w.guard_names()))
+        snapshot = read_snapshot(w.client)
+        snapshot.doors.append({"id": "4", "name": "Jaunas durvis", "sensor_status": "closed"})
+        w.on_snapshot(snapshot)
+        self.assertIn("4", w.guard_names())
+        self.assertCountEqual(self.visible(w.guard, 0), ["1", "2", "3"])
+
+    def test_late_first_event_read_skips_closed_history_but_tracks_active_forced(self):
+        w = self.window
+        w.reset()
+        self.demo.set_door_sensor("3", FORCED)
+        self.demo.set_door_sensor("3", CLOSED)
+        self.demo.door_command = Mock()
+        with patch.object(self.demo, "search_events", side_effect=BioStarError("Pārtraukums")):
+            w.on_snapshot(read_snapshot(self.demo))
+        w.guard_settings["3"] = GuardDoorSettings(reset_on_close=True)
+        w.apply_guard_selection({"1", "3"})
+        w.on_snapshot(read_snapshot(self.demo))
+        self.wait_for(lambda: w.job is None)
+        self.assertFalse(w.guard_states["3"].alerts)
+        self.assertIsNotNone(w.guard_states["1"].pending_forced)
+        self.demo.door_command.assert_not_called()
+
+    def test_both_alarms_close_into_one_local_review_and_new_incident_reappears(self):
+        w = self.window
+        w.apply_guard_selection({"3"})
+        w.guard_settings["3"] = GuardDoorSettings(reset_on_close=True)
+        self.demo.door_command = Mock(wraps=self.demo.door_command)
+        self.demo.set_door_sensor("3", FORCED)
+        w.on_snapshot(read_snapshot(self.demo))
+        state = w.guard_states["3"]
+        state.opened_at -= timedelta(seconds=46)
+        w.tick_guard()
+        w.guard.selectRow(0)
+        self.assertFalse(w.review_button.isEnabled())
+        self.assertEqual(w.guard_alarm_count.text(), "2")
+        for column, key in ((3, "held"), (7, "forced")):
+            w.guard_filter.setCurrentIndex(w.guard_filter.findData(key))
+            self.assertIn("Aktīva", self.visible(w.guard, column)[0])
+        self.demo.set_door_sensor("3", CLOSED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.wait_for(lambda: w.job is None)
+        self.assertFalse(self.demo.doors["3"]["siren_on"])
+        self.assertEqual(w.guard_alarm_count.text(), "0")
+        self.assertEqual(w.review_count.text(), "1")
+        self.assertEqual(self.visible(w.guard, 3), ["—"])
+        self.assertIn("Jāapstiprina", self.visible(w.guard, 7)[0])
+        w.dismiss_guard_notice()
+        w.review_count.parentWidget().click()
+        self.assertEqual(self.visible(w.guard, 0), ["3"])
+        w.guard.selectRow(0)
+        w.review_button.click()
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertFalse(state.alerts)
+        self.assertFalse(self.visible(w.guard, 0))
+        self.demo.door_command.assert_called_once_with("3", "clear_alarm")
+        w.guard_settings["3"] = GuardDoorSettings()
+        self.demo.set_door_sensor("3", FORCED)
+        self.demo.set_door_sensor("3", CLOSED)
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertTrue(state.needs_review)
+        self.assertEqual(self.visible(w.guard, 0), ["3"])
+        self.assertEqual(len(w.guard_notices), 1)
 
     def test_summary_buttons_and_device_filters_survive_refresh(self):
         w = self.window
@@ -76,7 +155,7 @@ class DashboardTest(unittest.TestCase):
         w.guard.selectRow(2)
         self.assertIn("ID 3", w.selected_label.toolTip())
         w.alarm_count.parentWidget().click()
-        self.assertEqual(w.guard_filter.currentData(), "alarm")
+        self.assertEqual(w.guard_filter.currentData(), "attention")
         self.assertFalse(w.guard_reset.isEnabled())
         self.assertFalse(w.sdk_button.isEnabled())
         self.assertEqual(len(self.visible(w.guard, 0)), 2)
@@ -135,6 +214,9 @@ class DashboardTest(unittest.TestCase):
         w.guard_states["2"].start_alarm(HELD, w.guard_states["2"].opened_at)
         w.on_snapshot(read_snapshot(self.demo))
         self.assertEqual(w.sirens.demo_pulses, 2)
+        self.assertTrue(w.guard_states["2"].needs_review)
+        w.review_button.click()
+        self.assertEqual(set(w.guard_states["2"].alerts), {HELD})
         w.guard_states["2"].clear_alarms()
         w.on_snapshot(read_snapshot(self.demo))
         self.assertEqual(w.sirens.demo_pulses, 2)

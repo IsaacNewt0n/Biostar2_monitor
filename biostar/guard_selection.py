@@ -55,7 +55,7 @@ class GuardSelection(QDialog):
         for door_id, name in sorted(names.items(), key=lambda pair: (pair[1].casefold(), pair[0])):
             item = QListWidgetItem(f"{name} · ID {door_id}", self.list)
             item.setData(Qt.ItemDataRole.UserRole, door_id)
-            checked = selection is None or door_id in selection
+            checked = selection is not None and door_id in selection
             item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
         self.current_door = QLabel(objectName="muted")
         self.current_door.setTextFormat(Qt.TextFormat.PlainText)

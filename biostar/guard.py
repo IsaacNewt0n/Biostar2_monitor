@@ -96,11 +96,15 @@ class AlarmReport:
     code: int | None
 
     @property
-    def source(self):
+    def label(self):
         if self.code is None:
             return "Monitor taimeris"
         category = "trauksme" if self.code in (FORCED_ALARM, HELD_ALARM) else "notikums"
-        return f"BioStar {category} · {self.code}"
+        return f"BioStar {category}"
+
+    @property
+    def source(self):
+        return self.label if self.code is None else f"{self.label} · {self.code}"
 
 
 @dataclass
@@ -110,6 +114,9 @@ class GuardDoorState:
     sensor_source: str | None = None
     opened_at: datetime | None = None
     alarms: dict[int, datetime] = field(default_factory=dict)
+    # Local review survives a sensor close and a remote clear. Never use
+    # this field to drive a relay or to decide whether to call clear_alarm.
+    pending_forced: datetime | None = None
     # Keep one observation per kind for diagnosis after closure or reset.
     reports: dict[int, AlarmReport] = field(default_factory=dict)
     alarm_since_closure: bool = False
@@ -117,6 +124,16 @@ class GuardDoorState:
     held_reset: bool = False
     last_event: datetime | None = None
     last_codes: set[int] = field(default_factory=set)
+
+    @property
+    def needs_review(self):
+        return self.pending_forced is not None and FORCED not in self.alarms
+
+    @property
+    def alerts(self):
+        if self.needs_review:
+            return {**self.alarms, FORCED: self.pending_forced}
+        return self.alarms
 
     def clear_alarms(self):
         self.alarms.clear()
@@ -158,7 +175,7 @@ class GuardDoorState:
             return self.opened_at + timedelta(seconds=settings.held_seconds)
         return None
 
-    def apply_event(self, timestamp, code, name, reset_on_close):
+    def apply_event(self, timestamp, code, name, reset_on_close, *, monitored):
         if self.last_event is not None and timestamp < self.last_event:
             return
         if timestamp != self.last_event:
@@ -172,7 +189,10 @@ class GuardDoorState:
         if code in (OPENED, CLOSED):
             self.set_sensor("open" if code == OPENED else "closed", timestamp, reset_on_close, source="event")
         elif code in ALARM_START:
-            self.start_alarm(ALARM_START[code], timestamp, code=code)
+            kind = ALARM_START[code]
+            self.start_alarm(kind, timestamp, code=code)
+            if monitored and kind == FORCED:
+                self.pending_forced = self.alarms[FORCED]
         else:
             kind = ALARM_CLEAR[code]
             self.alarms.pop(kind, None)
@@ -180,7 +200,7 @@ class GuardDoorState:
                 self.held_reset = self.sensor == "open"
 
 
-def update_door_states(states, events, doors, observed_at, auto_reset_doors=frozenset()):
+def update_door_states(states, events, doors, observed_at, auto_reset_doors=frozenset(), *, monitored=frozenset()):
     # A previous direct reading is no longer current if this poll omits the sensor.
     for state in states.values():
         if state.sensor_source == "sensor":
@@ -198,7 +218,9 @@ def update_door_states(states, events, doors, observed_at, auto_reset_doors=froz
     readings.reverse()
     readings.sort(key=lambda row: row[0])
     for timestamp, code, door_id, name in readings:
-        states.setdefault(door_id, GuardDoorState()).apply_event(timestamp, code, name, door_id in auto_reset_doors)
+        states.setdefault(door_id, GuardDoorState()).apply_event(
+            timestamp, code, name, door_id in auto_reset_doors, monitored=door_id in monitored,
+        )
 
     for door_id, door in doors.items():
         status = sensor_status(door)

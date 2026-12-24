@@ -24,6 +24,25 @@ class GuardStateTest(unittest.TestCase):
             self.states, events, doors or {}, self.start + timedelta(seconds=seconds), auto_reset_doors,
         )
 
+    def test_short_forced_incident_survives_close_and_clear_only_while_monitored(self):
+        events = [
+            self.event("2", CLOSED, 4), self.event("1", FORCED_CLEAR, 4),
+            self.event("1", CLOSED, 3), self.event("1", FORCED_ALARM, 2),
+            self.event("1", FORCED, 1), self.event("2", FORCED, 1),
+        ]
+        update_door_states(self.states, events, {}, self.start + timedelta(seconds=5), monitored={"1"})
+        first, second = self.states["1"], self.states["2"]
+        self.assertFalse(first.alarms)
+        self.assertTrue(first.needs_review)
+        self.assertEqual(first.alerts, {FORCED: self.start + timedelta(seconds=1)})
+        self.assertFalse(second.alerts)
+        first.clear_alarms()
+        self.assertTrue(first.needs_review)
+        first.pending_forced = None
+        update_door_states(self.states, events, {}, self.start + timedelta(seconds=6), monitored={"1", "2"})
+        self.assertFalse(first.alerts)
+        self.assertFalse(second.alerts)
+
     def test_deadlines_follow_each_opening_and_survive_shorter_event_snapshots(self):
         events = [self.event("2", OPENED, 1), self.event("1", OPENED)]
         self.update(events, seconds=3)
