@@ -1,11 +1,13 @@
 from datetime import datetime, timezone
 from math import ceil
+from pathlib import Path
 
 from PySide6.QtCore import QThreadPool, QTimer, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
+from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout,
-    QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar,
+    QHeaderView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QProgressBar, QSizePolicy,
     QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -24,7 +26,7 @@ from .ports import Port, PortCatalog
 from .siren_check import SirenCheck
 from .sdk_sirens import Sirens
 from .snapshot import read_snapshot
-from .widgets import COLORS, CountdownDelegate, button, heading, metric, search_box
+from .widgets import COLORS, CountdownDelegate, StatusDelegate, button, icon, heading, metric, search_box
 
 
 class MonitorWindow(QMainWindow):
@@ -52,7 +54,8 @@ class MonitorWindow(QMainWindow):
         self.more_events = False
         self.guard_has_data = False
         self.setMinimumHeight(580)
-        self.resize(1160, 740)
+        self.resize(1220, 760)
+        self.setWindowIcon(icon("shield", COLORS["ok"], 40))
 
         root = QWidget(objectName="root")
         self.setCentralWidget(root)
@@ -81,10 +84,14 @@ class MonitorWindow(QMainWindow):
 
         cards = QHBoxLayout()
         cards.setSpacing(12)
-        self.device_count = metric(cards, "Reģistrētās ierīces", "devices", "info")
-        self.online_count = metric(cards, "Tiešsaistē", "online", "ok")
-        self.event_count = metric(cards, "Notikumi · 24 h", "log", "violet")
-        self.alarm_count = metric(cards, "Aktīvās trauksmes", "alarm", "danger")
+        self.device_count = metric(cards, "Reģistrētās ierīces", "devices", "info",
+                                   lambda: self.overview_view(1))
+        self.online_count = metric(cards, "Tiešsaistē", "online", "ok",
+                                   lambda: self.overview_view(1, "ok"))
+        self.event_count = metric(cards, "Notikumi · 24 h", "log", "violet",
+                                   lambda: self.overview_view(0))
+        self.alarm_count = metric(cards, "Aktīvās trauksmes", "alarm", "danger",
+                                   lambda: self.guard_view("alarm"))
         overview.addLayout(cards)
 
         self.tabs = QTabWidget()
@@ -95,7 +102,7 @@ class MonitorWindow(QMainWindow):
         header = self.events.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.moveSection(6, 1)
-        for index, width in enumerate((158, 158, 105, 230, 144, 78, 214)):
+        for index, width in enumerate((157, 145, 98, 188, 138, 72, 235)):
             self.events.setColumnWidth(index, width)
         header.setStretchLastSection(True)
         self.devices = self.table(["Ierīce", "ID", "Statuss", "Modelis un pieslēgums"])
@@ -104,12 +111,14 @@ class MonitorWindow(QMainWindow):
         for column, width in enumerate((320, 130, 162)):
             self.devices.setColumnWidth(column, width)
         device_header.setStretchLastSection(True)
-        self.tabs.addTab(self.events, "Notikumu žurnāls")
-        self.tabs.addTab(self.devices, "Ierīces")
+        self.events.setItemDelegateForColumn(6, StatusDelegate(self.events))
+        self.devices.setItemDelegateForColumn(2, StatusDelegate(self.devices))
+        self.tabs.addTab(self.events, icon("log"), "Notikumu žurnāls")
+        self.tabs.addTab(self.devices, icon("devices"), "Ierīces")
         self.modules = ModuleTree()
-        self.tabs.addTab(self.modules, "Kontrolieri un moduļi")
+        self.tabs.addTab(self.modules, icon("settings"), "Kontrolieri un moduļi")
         self.search = search_box("Meklē žurnālā…")
-        self.search.setMinimumWidth(210)
+        self.search.setMinimumWidth(190)
         self.search.textChanged.connect(self.filter_overview)
         self.category = QComboBox()
         self.category.setAccessibleName("Notikumu veids")
@@ -124,10 +133,24 @@ class MonitorWindow(QMainWindow):
         self.readers_only.setToolTip("Rādīt tikai Wiegand lasītājus un to vietu ierīču kokā")
         self.readers_only.setVisible(False)
         self.readers_only.toggled.connect(self.filter_overview)
+        self.device_filter = QComboBox()
+        self.device_filter.setAccessibleName("Ierīču savienojums")
+        for label, tone in (("Visi statusi", ""), ("Tiešsaistē", "ok"), ("Atvienotas", "warning"),
+                            ("Sinhr. kļūda", "danger"), ("Bez datiem", "muted")):
+            self.device_filter.addItem(label, tone)
+        self.device_filter.setFixedWidth(164)
+        self.device_filter.view().setMinimumWidth(210)
+        self.device_filter.hide()
+        self.device_filter.currentIndexChanged.connect(self.filter_overview)
+        tools.addWidget(self.device_filter)
         tools.addWidget(self.readers_only)
         tools.addWidget(self.category)
         tools.addWidget(self.search)
         self.tabs.setCornerWidget(filters)
+        self.no_matches = {
+            table: self.empty_filter(table, lambda: self.overview_view(self.tabs.currentIndex()))
+            for table in (self.events, self.devices, self.modules)
+        }
         self.tabs.currentChanged.connect(self.filter_overview)
         overview.addWidget(self.tabs, 1)
         self.progress = QProgressBar()
@@ -147,7 +170,8 @@ class MonitorWindow(QMainWindow):
         layout.addLayout(footer)
         self.guard_window = QDialog(self)
         self.guard_window.setWindowTitle("BioStar 2 Monitor · Apsardze")
-        self.guard_window.resize(1170, 660)
+        self.guard_window.resize(1210, 710)
+        self.guard_window.setWindowIcon(icon("shield", COLORS["ok"], 40))
         self.guard_history = GuardHistory(self.guard_window)
         guard_layout = QVBoxLayout(self.guard_window)
         guard_layout.setContentsMargins(20, 18, 20, 16)
@@ -165,16 +189,24 @@ class MonitorWindow(QMainWindow):
         guard_layout.addLayout(guard_header)
         summary = QHBoxLayout()
         summary.setSpacing(12)
-        self.guard_door_count = metric(summary, "Uzraudzītās durvis", "door", "info")
-        self.guard_open_count = metric(summary, "Atvērtas durvis", "open", "warning")
-        self.guard_alarm_count = metric(summary, "Aktīvās trauksmes", "alarm", "danger")
+        self.guard_door_count = metric(summary, "Uzraudzītās durvis", "door", "info",
+                                   lambda: self.guard_view(""))
+        self.guard_open_count = metric(summary, "Atvērtas durvis", "open", "warning",
+                                   lambda: self.guard_view("open"))
+        self.guard_alarm_count = metric(summary, "Aktīvās trauksmes", "alarm", "danger",
+                                   lambda: self.guard_view("alarm"))
         guard_layout.addLayout(summary)
         self.guard_status = self.label("Nav savienojuma.", "muted")
         self.guard_status.setWordWrap(True)
         self.guard_notice = QFrame(objectName="guardNotice")
         notice_layout = QHBoxLayout(self.guard_notice)
+        notice_icon = QLabel()
+        notice_icon.setPixmap(icon("alarm", COLORS["danger"], 26).pixmap(26, 26))
+        notice_layout.addWidget(notice_icon)
+        notice_layout.setSpacing(14)
         self.guard_notice_text = self.label("", "guardNoticeText")
         self.guard_notice_text.setWordWrap(True)
+        self.guard_notice_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         notice_layout.addWidget(self.guard_notice_text, 1)
         dismiss = QPushButton("Apstiprināt")
         dismiss.clicked.connect(self.dismiss_guard_notice)
@@ -197,6 +229,8 @@ class MonitorWindow(QMainWindow):
         guard_layout.addLayout(guard_tools)
         self.guard = self.table(["ID", "Durvis un atrašanās vieta", "Sensors", "Aktīvās trauksmes",
                                  "Pēdējais notikums", "Sirēnas atzīme", "Taimeris"])
+        self.no_matches[self.guard] = self.empty_filter(self.guard, lambda: self.guard_view(""))
+        self.guard.setItemDelegateForColumn(2, StatusDelegate(self.guard))
         self.guard.setItemDelegateForColumn(6, CountdownDelegate(self.guard))
         self.guard.verticalHeader().setDefaultSectionSize(54)
         self.guard.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -212,7 +246,7 @@ class MonitorWindow(QMainWindow):
         for column, width in ((0, 68), (2, 152), (3, 206), (4, 162), (5, 142), (6, 108)):
             self.guard.setColumnWidth(column, width)
         guard_layout.addWidget(self.guard, 1)
-        self.guard_reset = QPushButton("Atiestatīt trauksmi…")
+        self.guard_reset = QPushButton("Atiestatīt trauksmi…", objectName="resetAlarm")
         self.guard_reset.clicked.connect(self.reset_guard_alarm)
         self.guard.itemSelectionChanged.connect(self.update_guard_reset)
         guard_actions = QHBoxLayout()
@@ -227,8 +261,12 @@ class MonitorWindow(QMainWindow):
         self.guard_demo_siren = QLabel()
         demo_actions.addWidget(self.guard_demo_siren)
         self.guard_demo_controls.hide()
-        guard_actions.addWidget(self.guard_demo_controls)
-        guard_actions.addStretch()
+        guard_layout.addWidget(self.guard_demo_controls)
+        demo_actions.addStretch()
+        self.selected_label = self.label("Izvēlies durvis tabulā", "selection")
+        self.selected_label.setMinimumWidth(120)
+        self.selected_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        guard_actions.addWidget(self.selected_label, 1)
         self.sdk_button = QPushButton("SDK sirēna…")
         self.sdk_button.setEnabled(False)
         guard_actions.addWidget(self.sdk_button)
@@ -246,6 +284,11 @@ class MonitorWindow(QMainWindow):
         self.guard_reset_status.setWordWrap(True)
         guard_layout.addWidget(self.guard_reset_status)
 
+        for window, search in ((self, self.search), (self.guard_window, self.guard_search)):
+            shortcut = QShortcut(QKeySequence.StandardKey.Find, window)
+            shortcut.activated.connect(search.setFocus)
+            shortcut.activated.connect(search.selectAll)
+            search.setToolTip("Meklēt · Ctrl+F")
         self.timer = QTimer(self)
         self.poll_job = None
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -264,15 +307,38 @@ class MonitorWindow(QMainWindow):
         label.setTextFormat(Qt.TextFormat.PlainText)
         return label
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "cover"):
+            self.cover.setVisible(event.size().width() >= 940)
+
     def connection_panel(self):
         panel = QFrame(objectName="connection")
-        panel.setFixedWidth(500)
-        grid = QGridLayout(panel)
+        split = QHBoxLayout(panel)
+        split.setContentsMargins(0, 0, 0, 0)
+        split.setSpacing(0)
+        self.cover = QFrame(objectName="cover")
+        self.cover.setFixedWidth(370)
+        artwork = QVBoxLayout(self.cover)
+        artwork.setContentsMargins(22, 24, 22, 18)
+        artwork.addWidget(self.label("BIOSTAR 2   /   MONITOR", "brand"))
+        artwork.addWidget(self.label("Piekļuves uzraudzība", "title"))
+        drawing = QSvgWidget(str(Path(__file__).with_name("icons") / "entry.svg"))
+        drawing.setFixedSize(324, 297)
+        artwork.addWidget(drawing, 1, Qt.AlignmentFlag.AlignCenter)
+        caption = self.label("Durvju stāvoklis, ierīces un trauksmes vienuviet.", "muted")
+        caption.setWordWrap(True)
+        artwork.addWidget(caption)
+        split.addWidget(self.cover)
+        form = QWidget()
+        form.setFixedWidth(500)
+        split.addWidget(form)
+        grid = QGridLayout(form)
         grid.setContentsMargins(32, 30, 32, 30)
         grid.setVerticalSpacing(10)
         head = QHBoxLayout()
         head.setSpacing(12)
-        heading(head, "Pieslēgšanās")
+        heading(head, "Pieslēgšanās", subtitle="BIOSTAR 2   /   SERVERIS")
         grid.addLayout(head, 0, 0, 1, 2)
         grid.setRowMinimumHeight(1, 12)
         self.address = QLineEdit()
@@ -312,7 +378,7 @@ class MonitorWindow(QMainWindow):
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         table.verticalHeader().hide()
-        table.verticalHeader().setDefaultSectionSize(43)
+        table.verticalHeader().setDefaultSectionSize(46)
         table.setWordWrap(False)
         table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
@@ -468,6 +534,7 @@ class MonitorWindow(QMainWindow):
         self.search.clear()
         self.category.setCurrentIndex(0)
         self.readers_only.setChecked(False)
+        self.device_filter.setCurrentIndex(0)
         self.modules.reset_data()
         self.tabs.setCurrentIndex(0)
         self.guard_search.clear()
@@ -522,6 +589,11 @@ class MonitorWindow(QMainWindow):
         )
         self.guard_reset.setEnabled(available)
         self.siren_check_button.setEnabled(available)
+        name = self.guard.item(self.guard.selectionModel().selectedRows()[0].row(), 1) if door_id else None
+        detail = f"ID {door_id}   ·   {name.text()}" if name else "Izvēlies durvis tabulā"
+        self.selected_label.setText(self.selected_label.fontMetrics().elidedText(
+            detail, Qt.TextElideMode.ElideRight, self.selected_label.width()))
+        self.selected_label.setToolTip(detail)
         self.sirens.selection()
         demo = isinstance(self.client, DemoClient)
         self.guard_demo_controls.setVisible(demo)
@@ -859,6 +931,7 @@ class MonitorWindow(QMainWindow):
                          for i in range(self.guard.rowCount()))
             if hidden:
                 message += f"   ·   Slēptas durvis ar trauksmi — {hidden}"
+        self.no_matches[self.guard].setVisible(visible == 0 and self.guard.rowCount() > 0)
         self.guard_status.setText(message)
         warning = self.guard_stale or self.doors_missing
         self.guard_status.setStyleSheet(f"color: {COLORS['warning']};" if warning else "")
@@ -938,6 +1011,30 @@ class MonitorWindow(QMainWindow):
         self.update_siren_check()
         self.sirens.reconcile()
 
+    @staticmethod
+    def empty_filter(table, reset):
+        layout = QVBoxLayout(table.viewport())
+        clear = QPushButton("Nav atbilstošu ierakstu  ·  Notīrīt filtrus")
+        clear.setAutoDefault(False)
+        clear.clicked.connect(reset)
+        clear.hide()
+        layout.addWidget(clear, 0, Qt.AlignmentFlag.AlignCenter)
+        return clear
+
+    def overview_view(self, tab, tone=""):
+        self.search.clear()
+        self.category.setCurrentIndex(0)
+        self.readers_only.setChecked(False)
+        self.device_filter.setCurrentIndex(self.device_filter.findData(tone))
+        self.tabs.setCurrentIndex(tab)
+        self.tabs.currentWidget().scrollToTop()
+
+    def guard_view(self, state):
+        self.guard_search.clear()
+        self.guard_filter.setCurrentIndex(self.guard_filter.findData(state))
+        self.guard.scrollToTop()
+        self.show_guard_window()
+
     def set_session(self, mode, *, warning=False):
         self.session.setText(mode)
         self.session.setStyleSheet("color: #ffbf69; background: #38291f; border-color: #785638;" if warning else "")
@@ -947,6 +1044,7 @@ class MonitorWindow(QMainWindow):
         journal = table is self.events
         self.search.setPlaceholderText("Meklē žurnālā…" if journal else "Ierīce, ID vai statuss…")
         self.category.setVisible(journal)
+        self.device_filter.setVisible(table is self.devices)
         readers_only = not journal and self.readers_only.isChecked()
         self.readers_only.setVisible(not journal)
         self.readers_only.setText(f"Tikai Wiegand ({len(self.port_catalog.reader_info)})")
@@ -956,6 +1054,7 @@ class MonitorWindow(QMainWindow):
             self.search.setPlaceholderText("Ierīce, ID vai spaile")
             count = table.display(self.port_catalog, self.guard_settings, self.guard_names(), query,
                                   readers_only=readers_only)
+            self.no_matches[table].setVisible(count == 0 and bool(self.port_catalog.devices))
             self.result_count.setText(f"Ierīces  {count} / {len(self.port_catalog.devices)}")
             return
         visible = 0
@@ -968,9 +1067,12 @@ class MonitorWindow(QMainWindow):
             if journal:
                 show = matches and query in text
             else:
-                show = (not readers_only or group == "reader") and all(word in text for word in query.split())
+                status = self.device_filter.currentData()
+                show = ((not readers_only or group == "reader") and (not status or tone == status)
+                        and all(word in text for word in query.split()))
             table.setRowHidden(row, not show)
             visible += int(show)
+        self.no_matches[table].setVisible(visible == 0 and table.rowCount() > 0)
         suffix = "  ·  jaunākie ieraksti" if journal and self.more_events else ""
         self.result_count.setText(f"Rindas  {visible} / {table.rowCount()}{suffix}" if self.client else "")
 

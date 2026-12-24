@@ -21,6 +21,8 @@ Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē l
 
 ## Piekļuves pārskats
 
+**Ātrā atlase.** Nospied skaitītāju **Tiešsaistē**, lai skatītu savienotās ierīces, vai **Aktīvās trauksmes**, lai apsardzes logā redzētu durvis ar trauksmi. Apsardzes skaitītājs **Atvērtas durvis** atlasa atvērtās durvis. **Uzraudzītās durvis** atjauno visu uzraugāmo durvju skatu. Skaitītāji notīra iepriekšējo meklējumu, nemainot uzraudzību. Ierīču cilnē var kombinēt savienojuma statusa filtru, Wiegand atlasi un meklēšanu. Abos logos **Ctrl+F** pārvieto kursoru uz meklēšanas lauku. Ja atlase ir tukša, spied **Notīrīt filtrus**.
+
 Pēc pieslēgšanās forma pazūd. Augšā redzams ierīču skaits, tiešsaistē esošās ierīces, ielādēto notikumu skaits un uzraugāmo durvju aktīvās trauksmes. Vienām durvīm vienlaikus var būt divas trauksmes. Poga **Apsardze…** atver durvju pārskatu.
 
 - Cilnē **Notikumu žurnāls** meklē pēc lietotāja, kartes ID, ierīces, durvīm, nosaukuma vai koda. Filtrs **Durvju trauksmes** rāda piespiedu un ilgstošas atvēršanas notikumus ielādētajās rindās. Piekļuves atteikums ir atsevišķs autentifikācijas notikums.
