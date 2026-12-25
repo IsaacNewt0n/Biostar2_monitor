@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -49,6 +49,45 @@ class DashboardTest(unittest.TestCase):
     @staticmethod
     def visible(table, column):
         return [table.item(row, column).text() for row in range(table.rowCount()) if not table.isRowHidden(row)]
+
+    def test_summary_buttons_and_device_filters_survive_refresh(self):
+        w = self.window
+        self.demo.door_command = Mock()
+        w.search.setText("absent")
+        self.assertTrue(w.no_matches[w.events].isVisible())
+        QTest.mouseClick(w.online_count.parentWidget(), Qt.MouseButton.LeftButton)
+        self.assertIs(w.tabs.currentWidget(), w.devices)
+        self.assertEqual(self.visible(w.devices, 1), ["11001", "11002"])
+        w.device_filter.setCurrentIndex(w.device_filter.findData("warning"))
+        w.on_snapshot(read_snapshot(self.demo))
+        self.assertEqual(self.visible(w.devices, 1), ["11003"])
+        w.readers_only.setChecked(True)
+        self.assertTrue(w.no_matches[w.devices].isVisible())
+        w.no_matches[w.devices].click()
+        self.assertEqual(len(self.visible(w.devices, 1)), 5)
+        w.event_count.parentWidget().click()
+        self.assertIs(w.tabs.currentWidget(), w.events)
+        self.assertFalse(w.no_matches[w.events].isVisible())
+        self.demo.door_command.assert_not_called()
+
+    def test_guard_summary_clears_hidden_selection_and_restores_all(self):
+        w = self.window
+        w.guard_search.setText("Noliktava")
+        w.guard.selectRow(2)
+        self.assertIn("ID 3", w.selected_label.toolTip())
+        w.alarm_count.parentWidget().click()
+        self.assertEqual(w.guard_filter.currentData(), "alarm")
+        self.assertFalse(w.guard_reset.isEnabled())
+        self.assertFalse(w.sdk_button.isEnabled())
+        self.assertEqual(len(self.visible(w.guard, 0)), 2)
+        w.guard_open_count.parentWidget().click()
+        self.assertEqual(w.guard_filter.currentData(), "open")
+        w.guard_search.setText("missing")
+        self.assertTrue(w.no_matches[w.guard].isVisible())
+        w.no_matches[w.guard].click()
+        self.assertEqual(len(self.visible(w.guard, 0)), 3)
+        self.assertFalse(w.guard_reset.isEnabled())
+        self.assertEqual(w.guard_alarm_count.text(), "2")
 
     def test_switch_views_search_and_reset(self):
         w = self.window

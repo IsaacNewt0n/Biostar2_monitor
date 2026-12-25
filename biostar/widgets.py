@@ -3,7 +3,7 @@ from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStyledItemDelegate, QVBoxLayout,
+    QStyle, QStyleOptionViewItem, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStyledItemDelegate, QVBoxLayout,
 )
 
 COLORS = {
@@ -23,6 +23,7 @@ ICONS = {
     "history": "M3 4V10H9 M3 10A9 9 0 1 1 5 18 M12 7V12L15 14",
     "settings": "M3 7H6 M10 7H21 M3 17H14 M18 17H21 M6 5H10V9H6Z M14 15H18V19H14Z",
     "search": "M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0 M15 15L21 21",
+    "next": "M9 5l7 7-7 7",
     "play": "M7 4L20 12 7 20Z",
 }
 
@@ -67,22 +68,33 @@ def heading(layout, title, *, subtitle="BIOSTAR 2   /   MONITOR", symbol="shield
     layout.addLayout(text, 1)
 
 
-def metric(layout, title, symbol, tone):
-    card = QFrame(objectName="card")
+def metric(layout, title, symbol, tone, activate):
+    card = QPushButton(objectName="summary")
+    card.setAutoDefault(False)
+    card.setAccessibleName(title)
+    card.setCursor(Qt.CursorShape.PointingHandCursor)
+    card.clicked.connect(activate)
+    card.setMinimumWidth(194)
     box = QHBoxLayout(card)
-    box.setContentsMargins(17, 11, 17, 11)
+    box.setContentsMargins(13, 10, 10, 10)
+    box.setSpacing(10)
     text = QVBoxLayout()
     text.setSpacing(1)
     text.addWidget(QLabel(title, objectName="muted"))
     value = QLabel("—", objectName="metric")
     text.addWidget(value)
-    box.addLayout(text, 1)
     badge = QLabel()
     badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
     badge.setPixmap(icon(symbol, COLORS[tone], 23).pixmap(23, 23))
     badge.setFixedSize(40, 40)
     badge.setStyleSheet(f"background: {COLORS[tone].replace('#', '#19')}; border-radius: 12px;")
     box.addWidget(badge)
+    box.addLayout(text, 1)
+    arrow = QLabel()
+    arrow.setPixmap(icon("next", "#8ba6c1", 15).pixmap(15, 15))
+    box.addWidget(arrow)
+    for child in card.findChildren(QLabel):
+        child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     layout.addWidget(card, 1)
     return value
 
@@ -99,4 +111,38 @@ class CountdownDelegate(QStyledItemDelegate):
         painter.fillRect(bar, QColor("#344860"))
         bar.setWidth(bar.width() * fraction)
         painter.fillRect(bar, QColor(COLORS["warning" if fraction > 0.2 else "danger"]))
+        painter.restore()
+
+class StatusDelegate(QStyledItemDelegate):
+    """Keep the original cell text for search, accessibility and tooltips."""
+    def paint(self, painter, option, index):
+        text = index.data()
+        brush = index.data(Qt.ItemDataRole.ForegroundRole)
+        if not brush or not text or text == "—" or " · veci dati" in text:
+            return super().paint(painter, option, index)
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt.text = ""
+        opt.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        painter.save()
+        painter.setClipRect(option.rect)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        tone = brush.color()
+        fill = QColor(tone)
+        fill.setAlpha(30)
+        font = opt.font
+        font.setPixelSize(13)
+        font.setWeight(font.Weight.DemiBold)
+        painter.setFont(font)
+        fm = painter.fontMetrics()
+        available = max(0, option.rect.width() - 47)
+        label = fm.elidedText(text, Qt.TextElideMode.ElideRight, available)
+        rect = QRectF(option.rect.left()+9, option.rect.center().y()-13, fm.horizontalAdvance(label)+29, 26)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, 7, 7)
+        painter.setBrush(tone)
+        painter.drawEllipse(QRectF(rect.x()+8, rect.y()+10, 6, 6))
+        painter.setPen(tone.lighter(115) if opt.state & QStyle.StateFlag.State_Selected else tone)
+        painter.drawText(rect.adjusted(19, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, label)
         painter.restore()
