@@ -64,7 +64,7 @@ class Sirens(QObject):
         w = self.window
         settings = w.guard_settings.get(key)
         if (w.guard_stale or w.doors_missing or key not in w.guard_catalog or not settings
-                or (w.guard_selection is not None and key not in w.guard_selection)
+                or key not in w.guard_selection
                 or settings.siren_port != target.port):
             return False
         try:

@@ -21,9 +21,9 @@ Parole un sesijas identifikators netiek ierakstīti failos. Žurnāls ielādē l
 
 ## Piekļuves pārskats
 
-**Ātrā atlase.** Nospied skaitītāju **Tiešsaistē**, lai skatītu savienotās ierīces, vai **Aktīvās trauksmes**, lai apsardzes logā redzētu durvis ar trauksmi. Apsardzes skaitītājs **Atvērtas durvis** atlasa atvērtās durvis. **Uzraudzītās durvis** atjauno visu uzraugāmo durvju skatu. Skaitītāji notīra iepriekšējo meklējumu, nemainot uzraudzību. Ierīču cilnē var kombinēt savienojuma statusa filtru, Wiegand atlasi un meklēšanu. Abos logos **Ctrl+F** pārvieto kursoru uz meklēšanas lauku. Ja atlase ir tukša, spied **Notīrīt filtrus**.
+**Ātrā atlase.** Nospied skaitītāju **Tiešsaistē**, lai skatītu savienotās ierīces, vai **Trauksmes / incidenti**, lai redzētu aktīvās trauksmes un vēl neapstiprinātās piespiedu atvēršanas. Apsardzes skaitītājs **Atvērtas durvis** atlasa atvērtās durvis. **Uzraudzītās durvis** atjauno visu uzraugāmo durvju skatu. Skaitītāji notīra iepriekšējo meklējumu, nemainot uzraudzību. Ierīču cilnē var kombinēt savienojuma statusa filtru, Wiegand atlasi un meklēšanu. Abos logos **Ctrl+F** pārvieto kursoru uz meklēšanas lauku. Ja atlase ir tukša, spied **Notīrīt filtrus**.
 
-Pēc pieslēgšanās forma pazūd. Augšā redzams ierīču skaits, tiešsaistē esošās ierīces, ielādēto notikumu skaits un uzraugāmo durvju aktīvās trauksmes. Vienām durvīm vienlaikus var būt divas trauksmes. Poga **Apsardze…** atver durvju pārskatu.
+Pēc pieslēgšanās forma pazūd. Augšā redzams ierīču skaits, tiešsaistē esošās ierīces, ielādēto notikumu skaits un uzraugāmo durvju aktīvo trauksmju un neapstiprināto incidentu kopskaits. Vienām durvīm vienlaikus var būt divas trauksmes. Poga **Apsardze…** atver durvju pārskatu.
 
 - Cilnē **Notikumu žurnāls** meklē pēc lietotāja, kartes ID, ierīces, durvīm, nosaukuma vai koda. Filtrs **Durvju trauksmes** rāda piespiedu un ilgstošas atvēršanas notikumus ielādētajās rindās. Piekļuves atteikums ir atsevišķs autentifikācijas notikums.
 - Cilnē **Ierīces** meklē pēc nosaukuma, ID vai statusa. Ierīču un durvju sarakstus Monitor pieprasa pa lapām. Ja serveris atkārto ID vai priekšlaicīgi pārtrauc sarakstu, Monitor brīdina par kļūdu.
@@ -74,6 +74,8 @@ Komandu veikšanai BioStar kontam vajag attiecīgās durvju vadības tiesības. 
 
 ## Apsardzes pārskats
 
+**Katras sesijas sākumā uzraudzībai nav atlasītas nevienas durvis.** Atver **Apsardze… → Izvēlēties durvis…**, atzīmē vajadzīgās durvis un spied **Lietot**. Poga **Atzīmēt redzamās** izvēlas tikai pašreiz redzamās durvis. Ja BioStar sarakstā vēlāk parādās jaunas durvis, tās jāpievieno atsevišķi. Kamēr atlase ir tukša, Monitor nerāda apsardzes brīdinājumus. Notikumu žurnāls joprojām darbojas.
+
 Ar pogu **Apsardze…** atver atsevišķu logu. Tajā redzamas izvēlētās durvis un pēdējais zināmais sensora stāvoklis. Monitor izmanto durvju saraksta `sensor_status`, ja BioStar atgriež atpazītu vērtību, un citādi rāda pēdējo saņemto atvēršanas vai aizvēršanas notikumu. Ja stāvokli nosaka pēc pēdējā notikuma, kolonnā **Sensors** redzama piezīme **žurnāls**. Ja tiešais sensora nolasījums vairs nav pieejams un nav jauna atvēršanas vai aizvēršanas notikuma, rādījumu atzīmē kā **veci dati**. Monitor šādu rādījumu neizmanto taimera trauksmei vai automātiskai atiestatīšanai. Durvīm bez stāvokļa datiem redzams **Nav datu**.
 
 Ar stāvokļa filtru vai meklēšanu pēc nosaukuma, vietas un ID vari sašaurināt tabulu. Filtri nemaina uzraugāmo durvju sarakstu. Skaitītāji un paziņojumi ietver arī filtrā paslēptās durvis. Lai mainītu uzraudzību, izmanto **Izvēlēties durvis…**.
@@ -84,9 +86,14 @@ Ar **Izvēlēties durvis…** meklē pēc nosaukuma vai ID un atzīmē uzraugām
 
 Monitor sāk atskaiti no atvēršanas notikuma laika vai no brīža, kad pirmoreiz konstatē atvērtu sensoru bez atvēršanas notikuma. Kolonnā **Taimeris** redzamas atlikušās sekundes un iestatītā aizture. Ja durvis termiņā paliek atvērtas, Monitor pievieno trauksmi **Pārāk ilgi atvērtas**. Ja BioStar par šīm pašām durvīm jau ziņojis par ilgstošu atvēršanu, Monitor rāda vienu šāda veida trauksmi. **Neatļauta atvēršana** parādās, kad Monitor saņem attiecīgo BioStar notikumu.
 
-Jauna trauksme izceļ skaitītāju ar krāsu un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Logā redzami līdz trīs jaunākajiem neapstiprinātajiem paziņojumiem. **Apstiprināt** tos noņem no Monitor ekrāna. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
+Jauna trauksme izceļ skaitītāju ar krāsu un parāda paziņojumu ar laiku, durvju ID, nosaukumu un norādīto atrašanās vietu. Joslā redzami ne vairāk kā trīs jaunākie paziņojumi. **Paslēpt** aizver joslu. Incidenti paliek tabulā. Ar **Trauksmes skaņa** vari pārslēgt sistēmas skaņas signālu. Ja apsardzes logs ir aizvērts vai minimizēts, Monitor to parāda automātiski, tiklīdz saņem jaunu trauksmi, kurai ieslēgti paziņojumi.
 
-Kad BioStar reģistrē pilnīgu durvju aizvēršanu, Monitor automātiski noņem šo durvju aktīvās trauksmes un paziņojumus. Sākotnējie notikumi paliek BioStar žurnālā.
+Abus trauksmju veidus var filtrēt atsevišķi. Ja tie nostrādā reizē, tabulā ir aizpildītas abas kolonnas.
+
+- **Pārāk ilgi atvērtas** pazūd, tiklīdz Monitor saņem ziņu, ka durvis ir aizvērtas.
+- **Piespiedu atvēršana** pēc aizvēršanas vai trauksmes atiestatīšanas pāriet uz **Jāapstiprina**. Nospied šo skaitītāju, izvēlies durvju rindu un spied **Apstiprināt incidentu**. Poga kļūst pieejama pēc piespiedu atvēršanas trauksmes beigām. Apstiprināšana darbojas tikai Monitor, nesūta komandu sirēnai un neietekmē ilgstošas atvēršanas trauksmi.
+
+Katrām uzraugāmajām durvīm Monitor līdz atvienošanās brīdim rāda pēdējo neapstiprināto incidentu. Sākotnējie ieraksti paliek BioStar žurnālā. Ja ieslēgta automātiskā atiestatīšana, Monitor var pieprasīt sirēnas apklusināšanu jau pēc aizvēršanas, negaidot apsarga apstiprinājumu.
 
 Lai manuāli atiestatītu trauksmi, izvēlies vienu durvju rindu apsardzes logā un nospied **Atiestatīt trauksmi…**. Kad BioStar pieņem komandu, Monitor noņem šo durvju aktīvās trauksmes un atjauno notikumus. Pēc atiestatīšanas automātiskais Monitor taimeris sāks jaunu atskaiti nākamajā atvēršanas reizē. Fiziskās sirēnas darbība ir atkarīga no BioStar un kontroliera konfigurācijas.
 
@@ -94,7 +101,7 @@ Ja manuālā atiestatīšana apklusina fizisko sirēnu, sadaļā **Izvēlēties 
 
 Ja sākotnējais pieprasījums saņem **HTTP 400. Request is not supported**, Monitor vienreiz izmēģina [Suprema BioStar X dokumentēto DoorCollection formātu](https://github.com/supremainc/docs/blob/b912d13003b4547c45a8293c1290f691ad51d34c/static/specs/bsxapi-postman-collection.json#L9730-L9807) tikai izvēlētajām durvīm. Tā pieejamība BioStar 2.9.10 nav apstiprināta. Nepieciešama viena atbildes rinda ar to pašu durvju ID un kodu 0. Ja arī šī forma neizdodas, Monitor rāda kļūdu un aptur mēģinājumus šai aizvēršanai. Sākotnējā pieprasījuma īslaicīgu tīkla kļūmju gadījumā Monitor mēģina vēl līdz divām reizēm, kamēr durvis ir aizvērtas.
 
-Demonstrācijā izvēlies aizvērtās **Noliktavas** durvis un nospied **Atvērt**, lai pārbaudītu atskaiti. Nospied **Aizvērt** pirms termiņa, lai pārbaudītu atskaites atcelšanu, vai pēc termiņa, lai pārbaudītu trauksmes noņemšanu. **Atvērt piespiedu kārtā** rada tūlītēju simulētu BioStar trauksmes notikumu. Kamēr atvērts durvju vadības dialogs, apsardzes taimeri un datu atjaunošana turpinās. Monitor izpilda durvju komandas un pārskata pieprasījumus secīgi. Ja komandas apstiprināšanas laikā sākas atjaunošana, dialogs paziņo, ka komanda nav nosūtīta.
+Demonstrācijā pievieno **Noliktavu** uzraudzībai, izvēlies tās rindu un nospied **Atvērt**, lai pārbaudītu atskaiti. Nospied **Aizvērt** pirms termiņa, lai pārbaudītu atskaites atcelšanu, vai pēc termiņa, lai pārbaudītu trauksmes noņemšanu. **Atvērt piespiedu kārtā** rada tūlītēju simulētu BioStar trauksmes notikumu. Kamēr atvērts durvju vadības dialogs, apsardzes taimeri un datu atjaunošana turpinās. Monitor izpilda durvju komandas un pārskata pieprasījumus secīgi. Ja komandas apstiprināšanas laikā sākas atjaunošana, dialogs paziņo, ka komanda nav nosūtīta.
 
 Lai pārbaudītu sirēnas automātiku demonstrācijā, ieslēdz Noliktavai automātisko atiestatīšanu, atver durvis piespiedu kārtā un aizver tās. Blakus vadības pogām stāvoklis mainās no **Sirēna skan** uz **Sirēna klusa**, kad BioStar demonstrācijas klients pieņem atiestatīšanas komandu.
 
@@ -110,7 +117,7 @@ Pirms pieslēgšanas pārbaudi ar sistēmas uzturētāju, vai kontrolieris, prog
 4. Pārbaudi piespiedu atvēršanu un ilgstošu atvēršanu atsevišķi. Pēc jaunas atvēršanas, kamēr sensors rāda atvērtas durvis un ir aktīva trauksme, katra veiksmīga datu ielāde ļauj nosūtīt vienu 1,2 s impulsu. Pie lēnas datu ielādes vai atkarībā no ierīces impulsi var skanēt ar pārtraukumiem. SDK apstiprinājums neapliecina fizisku pārslēgšanos.
 5. Aizvēršana, sekmīga manuāla atiestatīšana vai **Apturēt SDK** pārtrauc impulsu atjaunošanu. Jau pieņemtais impulss beidzas pats. Savienojuma kļūmes, novecojušu datu vai konflikta gadījumā pārbaudi SDK statusu un atkārtoti ieslēdz vadību. Pie nepilnīgiem slēdzeņu vai darbību datiem ieslēgšanu var bloķēt. Monitor neizmanto durvju atbloķēšanu sirēnas vadībai.
 
-**Demonstrācija.** Aizver Darbnīcas durvis, izvēlies DM‑20 #11002 brīvo RLY1 un ieslēdz **SDK sirēna…**. Izmanto **Atvērt piespiedu kārtā**, pēc tam **Aizvērt**. Vēro SDK impulsa paziņojumu. Demonstrācijā SDK bibliotēka netiek ielādēta. Parastais demonstrācijas sirēnas indikators attēlo atsevišķo BioStar trauksmes simulāciju.
+**Demonstrācija.** Pievieno Darbnīcu uzraudzībai, aizver tās durvis, izvēlies DM‑20 #11002 brīvo RLY1 un ieslēdz **SDK sirēna…**. Izmanto **Atvērt piespiedu kārtā**, pēc tam **Aizvērt**. Vēro SDK impulsa paziņojumu. Demonstrācijā SDK bibliotēka netiek ielādēta. Parastais demonstrācijas sirēnas indikators attēlo atsevišķo BioStar trauksmes simulāciju.
 
 [BS2_ConnectDeviceViaIP](https://docs.supremainc.com/en/developer/biostar_sdk/bs2_connectdeviceviaip/) · [BS2_RunAction](https://docs.supremainc.com/en/developer/biostar_sdk/bs2_runaction/) · [BS2Action](https://docs.supremainc.com/en/developer/biostar_sdk/configuration_api/#bs2action)
 
